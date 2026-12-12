@@ -59,7 +59,9 @@ services:
       retries: 10
 
   minio:
-    image: minio/minio:latest
+    # MinIO 官方映像已從 Docker Hub 移除、quay.io 也拒絕匿名拉取（2026-09），
+    # 改用社群 fork Silo：S3 API 與 MINIO_* 環境變數相容，mc healthcheck 亦保留。
+    image: pgsty/silo:RELEASE.2026-09-16T00-00-00Z
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
