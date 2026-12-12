@@ -9,11 +9,23 @@
 
 ## 畫面範例
 
-以下為作者實際拍攝、上傳到對應車站的範例照片：
+以下為作者實際拍攝、上傳到對應車站的照片，示範照片在地圖車站詳情與動態牆貼文中的樣子：
 
 | 淡水站（R28）— 淡水河橋景 | 台北101/世貿站（R03）— 台北101夜景 |
 | --- | --- |
-| ![淡水站範例照片](docs/images/examples/tamsui.jpg) | ![台北101/世貿站範例照片](docs/images/examples/taipei101.jpg) |
+| ![淡水站畫面範例](docs/images/examples/tamsui.jpg) | ![台北101/世貿站畫面範例](docs/images/examples/taipei101.jpg) |
+
+## 範例照片
+
+作者上傳的範例照片，依拍攝車站排列：
+
+| 淡水站（R28） | 圓山站（R14） |
+| --- | --- |
+| ![淡水站範例照片](docs/images/examples/tamsui.jpg) | ![圓山站範例照片](docs/images/examples/yuanshan.jpg) |
+
+| 台北101/世貿站（R03） | 國父紀念館站（BL17） |
+| --- | --- |
+| ![台北101/世貿站範例照片](docs/images/examples/taipei101.jpg) | ![國父紀念館站範例照片](docs/images/examples/sun-yat-sen-memorial-hall.jpg) |
 
 ## 功能
 
@@ -34,8 +46,8 @@
 │  Leaflet 地圖（手機優先）    │ /api │  Spring Security + JWT               │
 └─────────────────────────────┘      └──────┬──────────┬──────────┬─────────┘
                                             │          │          │
-                                     PostgreSQL      Redis       MinIO
-                                     （車站/貼文/    （快取，    （照片，
+                                     PostgreSQL      Redis      MinIO 相容
+                                     （車站/貼文/    （快取，    （Silo，照片，
                                       評分/按讚）     掛掉降級）   失敗退回本機）
 ```
 
@@ -44,9 +56,9 @@
 | 後端 | Java 21、Spring Boot 3.3.5、Spring Web、Spring Security + JWT（JJWT）、Spring Data JPA、Bean Validation、Maven |
 | 資料庫 | PostgreSQL 16（正式）；測試用 H2 in-memory |
 | 快取 | Redis 7（TTL 300 秒，全部操作 try/catch 降級） |
-| 照片儲存 | MinIO（S3 相容，bucket `mrt-photos`）；失敗退回本機 `uploads/` |
+| 照片儲存 | MinIO 相容物件儲存（S3 API，bucket `mrt-photos`）；Docker Compose 使用 Silo 映像（官方 MinIO 映像已從 Docker Hub 移除）；失敗退回本機 `uploads/` |
 | 前端 | React 19、TypeScript、Vite 8、react-leaflet 5 + Leaflet 1.9、Vitest |
-| 部署 | Docker Compose（app + PostgreSQL + Redis + MinIO，含 healthcheck） |
+| 部署／CI | Docker Compose（app + PostgreSQL + Redis + MinIO 相容儲存，含 healthcheck）；GitHub Actions |
 
 ## 如何啟動
 
@@ -140,6 +152,18 @@ cd frontend && npm run build
 
 測試涵蓋：車站查詢與環狀線、註冊登入流程、重複註冊 409、密碼錯誤 401、未登入上傳／評分 401、上傳格式與大小檢查、每站每人上限、動態牆排序、重複按讚不重複計數、評分平均與一人一票改分、分數超出範圍 400、留言端點已移除、Redis 掛掉降級、MinIO 失敗退回本機、一篇帶 2 張照片、前端搜尋與評分元件。
 
+### CI（GitHub Actions）
+
+push 到 `main`、Pull Request 或手動觸發時，`.github/workflows/ci.yml` 執行三個 job，最新一次三個 job 全部通過（2026-12-12）：
+
+| Job | 內容 | 結果 |
+| --- | --- | --- |
+| `backend-tests` | Java 21，`mvn -B test`，後端 29 個測試 | ✅ 通過 |
+| `frontend-tests` | Node 22，`npm ci`、`npm test`（前端 12 個測試）、`npm run build` | ✅ 通過 |
+| `docker-integration` | `docker compose up --build` 起 app + PostgreSQL + Redis + MinIO 相容儲存（Silo），驗證車站查詢 132 筆、註冊登入、照片上傳存入物件儲存並讀回、評分 | ✅ 通過 |
+
+Docker 真實連線（PostgreSQL / Redis / MinIO 相容儲存）已由 `docker-integration` job 實跑驗證，不是只靠本機單元測試推測。
+
 ## 車站資料來源
 
 - 台北捷運：臺北市資料大平臺「臺北捷運車站資料服務」（data.taipei，政府資料開放授權條款-第1版）。118 筆、109 個實體車站：122 個路線車站代碼（文湖 24、淡水信義 28＋新北投支線 1、松山新店 19＋小碧潭 1、中和新蘆 26、板南 23），西門、中正紀念堂、古亭、東門 4 個轉乘站算 1 站，其餘轉乘站各有第二路線的 entry，122−4=118。
@@ -168,8 +192,9 @@ mrt-photo-map/
 ├── src/main/resources/   # application.properties、data.sql（132 筆車站）
 ├── src/test/             # 後端 29 個測試
 ├── frontend/             # React + TypeScript + Leaflet（見 frontend/README.md）
-├── docs/images/examples/ # README 範例照片（淡水、台北101/世貿）
-├── docker-compose.yml    # app + PostgreSQL + Redis + MinIO
+├── docs/images/examples/ # README 範例照片（淡水、圓山、台北101/世貿、國父紀念館）
+├── .github/workflows/    # ci.yml（後端／前端測試 + Docker 整合驗證）
+├── docker-compose.yml    # app + PostgreSQL + Redis + MinIO 相容儲存（Silo）
 ├── Dockerfile
 └── .env.example          # 環境變數範本（複製為 .env 後改值）
 ```
