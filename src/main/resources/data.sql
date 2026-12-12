@@ -1,0 +1,150 @@
+-- 台北捷運車站種子資料
+-- 來源：臺北市資料大平臺「臺北捷運車站資料服務」（data.taipei，政府資料開放授權條款-第1版），UpdateTime 20260902
+-- StationPosition 為 {經度,緯度}，已轉為 latitude / longitude 欄位。
+-- 計數方式（官方／維基的 118 站算法）：122 個路線車站代碼（文湖 24、淡水信義 28＋新北投支線 1、松山新店 19＋小碧潭 1、中和新蘆 26、板南 23），
+-- 其中西門、中正紀念堂、古亭、東門這 4 個轉乘站算 1 站，其餘轉乘站算 2 站，122-4=118。
+-- 因此共 118 筆：109 個實體車站，另為 9 個轉乘站（大安、忠孝復興、南京復興、台北車站、中山、民權西路、松江南京、忠孝新生、南港展覽館）
+-- 各加一筆第二路線的 entry，站名與經緯度與原站相同，code 與 line 為第二條路線；原站保留合併代碼（如 "BR09,R05"）。
+-- 注意：此來源未含環狀線（Y07-Y20）車站，環狀線不算在官方 118 裡；環狀線 14 站於第 5 步另行補入（見檔尾），補完共 132 筆、119 個實體站。
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (1, 'BR01', '文湖線', '動物園', 24.998205, 121.579501);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (2, 'BR02', '文湖線', '木柵', 24.99824, 121.573127);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (3, 'BR03', '文湖線', '萬芳社區', 24.99857, 121.568088);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (4, 'BR04', '文湖線', '萬芳醫院', 24.99932, 121.558092);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (5, 'BR05', '文湖線', '辛亥', 25.005455, 121.5570455);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (6, 'BR06', '文湖線', '麟光', 25.018495, 121.5588335);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (7, 'BR07', '文湖線', '六張犁', 25.02381, 121.55302);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (8, 'BR08', '文湖線', '科技大樓', 25.02612, 121.5434615);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (9, 'BR09,R05', '文湖線', '大安', 25.033311, 121.54237);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (10, 'BR10,BL15', '文湖線', '忠孝復興', 25.041749, 121.545026);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (11, 'BR12', '文湖線', '中山國中', 25.06085, 121.544215);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (12, 'BR13', '文湖線', '松山機場', 25.0629075, 121.55201);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (13, 'BR14', '文湖線', '大直', 25.07943, 121.54679);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (14, 'BR15', '文湖線', '劍南路', 25.08483, 121.5555825);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (15, 'BR16', '文湖線', '西湖', 25.08216, 121.567227);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (16, 'BR17', '文湖線', '港墘', 25.08007, 121.57516);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (17, 'BR18', '文湖線', '文德', 25.078455, 121.5849995);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (18, 'BR19', '文湖線', '內湖', 25.083675, 121.594363);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (19, 'BR20', '文湖線', '大湖公園', 25.083805, 121.602214);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (20, 'BR21', '文湖線', '葫洲', 25.07271, 121.6071455);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (21, 'BR22', '文湖線', '東湖', 25.067455, 121.611535);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (22, 'BR23', '文湖線', '南港軟體園區', 25.05992, 121.615);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (23, 'BR24,BL23', '文湖線', '南港展覽館', 25.054919, 121.616861);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (24, 'R01', '淡水信義線', '廣慈/奉天宮', 25.0375827, 121.581789);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (25, 'R02', '淡水信義線', '象山', 25.032395, 121.570116);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (26, 'R03', '淡水信義線', '台北101/世貿', 25.032865, 121.563667);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (27, 'R04', '淡水信義線', '信義安和', 25.033015, 121.552326);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (28, 'R06', '淡水信義線', '大安森林公園', 25.033225, 121.536151);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (29, 'R07', '淡水信義線', '東門', 25.033894, 121.528766);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (30, 'R08,G10', '淡水信義線', '中正紀念堂', 25.032767, 121.518273);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (31, 'R09', '淡水信義線', '台大醫院', 25.041399, 121.51602);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (32, 'R10,BL12', '淡水信義線', '台北車站', 25.04631, 121.517415);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (33, 'R11,G14', '淡水信義線', '中山', 25.052621, 121.520364);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (34, 'R12', '淡水信義線', '雙連', 25.057575, 121.520685);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (35, 'R13,O11', '淡水信義線', '民權西路', 25.06235, 121.519585);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (36, 'R14', '淡水信義線', '圓山', 25.0714085, 121.520074);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (37, 'R15', '淡水信義線', '劍潭', 25.0842015, 121.5249545);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (38, 'R16', '淡水信義線', '士林', 25.0934925, 121.52623);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (39, 'R17', '淡水信義線', '芝山', 25.102718, 121.522546);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (40, 'R18', '淡水信義線', '明德', 25.109815, 121.518785);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (41, 'R19', '淡水信義線', '石牌', 25.114455, 121.515572);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (42, 'R20', '淡水信義線', '唭哩岸', 25.1208515, 121.506234);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (43, 'R21', '淡水信義線', '奇岩', 25.1254705, 121.50114);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (44, 'R22', '淡水信義線', '北投', 25.1318185, 121.4986475);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (45, 'R22A', '淡水信義線', '新北投', 25.1369315, 121.5025955);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (46, 'R23', '淡水信義線', '復興崗', 25.137497, 121.485456);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (47, 'R24', '淡水信義線', '忠義', 25.1309225, 121.4732975);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (48, 'R25', '淡水信義線', '關渡', 25.12551, 121.467);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (49, 'R26', '淡水信義線', '竹圍', 25.1369, 121.45955);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (50, 'R27', '淡水信義線', '紅樹林', 25.15399, 121.4588);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (51, 'R28', '淡水信義線', '淡水', 25.167745, 121.445805);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (52, 'G01', '松山新店線', '新店', 24.95761, 121.53746);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (53, 'G02', '松山新店線', '新店區公所', 24.96744, 121.5413);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (54, 'G03', '松山新店線', '七張', 24.97545, 121.542985);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (55, 'G01A', '松山新店線', '小碧潭', 24.97188, 121.53058);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (56, 'G04', '松山新店線', '大坪林', 24.9827205, 121.54134);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (57, 'G05', '松山新店線', '景美', 24.992824, 121.5406975);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (58, 'G06', '松山新店線', '萬隆', 25.001978, 121.539008);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (59, 'G07', '松山新店線', '公館', 25.014781, 121.534358);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (60, 'G08', '松山新店線', '台電大樓', 25.020733, 121.5281435);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (61, 'G09,O05', '松山新店線', '古亭', 25.026373, 121.522868);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (62, 'G11', '松山新店線', '小南門', 25.035585, 121.51088);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (63, 'G13', '松山新店線', '北門', 25.049554, 121.510184);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (64, 'G15,O08', '松山新店線', '松江南京', 25.052693, 121.53285);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (65, 'G16,BR11', '松山新店線', '南京復興', 25.052044, 121.544303);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (66, 'G17', '松山新店線', '台北小巨蛋', 25.05152, 121.552549);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (67, 'G18', '松山新店線', '南京三民', 25.051588, 121.56471);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (68, 'G19', '松山新店線', '松山', 25.050118, 121.577706);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (69, 'O01', '中和新蘆線', '南勢角', 24.990065, 121.509237);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (70, 'O02', '中和新蘆線', '景安', 24.99392, 121.505114);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (71, 'O03', '中和新蘆線', '永安市場', 25.002895, 121.511225);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (72, 'O04', '中和新蘆線', '頂溪', 25.013858, 121.515462);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (73, 'O09', '中和新蘆線', '行天宮', 25.05924, 121.53315);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (74, 'O10', '中和新蘆線', '中山國小', 25.062665, 121.526609);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (75, 'O12', '中和新蘆線', '大橋頭', 25.06322, 121.5130035);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (76, 'O13', '中和新蘆線', '台北橋', 25.063075, 121.500575);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (77, 'O14', '中和新蘆線', '菜寮', 25.059451, 121.491421);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (78, 'O15', '中和新蘆線', '三重', 25.05571, 121.48422);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (79, 'O16', '中和新蘆線', '先嗇宮', 25.04632, 121.47165);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (80, 'O17', '中和新蘆線', '頭前庄', 25.039735, 121.461655);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (81, 'O18', '中和新蘆線', '新莊', 25.03608, 121.45218);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (82, 'O19', '中和新蘆線', '輔大', 25.03279, 121.435735);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (83, 'O20', '中和新蘆線', '丹鳳', 25.029073, 121.422422);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (84, 'O21', '中和新蘆線', '迴龍', 25.022107, 121.411757);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (85, 'O50', '中和新蘆線', '三重國小', 25.070275, 121.49701);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (86, 'O51', '中和新蘆線', '三和國中', 25.07646, 121.486795);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (87, 'O52', '中和新蘆線', '徐匯中學', 25.080485, 121.479945);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (88, 'O53', '中和新蘆線', '三民高中', 25.085425, 121.473365);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (89, 'O54', '中和新蘆線', '蘆洲', 25.09152, 121.46471);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (90, 'BL01', '板南線', '頂埔', 24.96012, 121.4205);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (91, 'BL02', '板南線', '永寧', 24.96682, 121.43613);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (92, 'BL03', '板南線', '土城', 24.97313, 121.44432);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (93, 'BL04', '板南線', '海山', 24.985305, 121.44873);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (94, 'BL05', '板南線', '亞東醫院', 24.99828, 121.452465);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (95, 'BL06', '板南線', '府中', 25.008465, 121.459276);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (96, 'BL07', '板南線', '板橋', 25.013825, 121.462305);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (97, 'BL08', '板南線', '新埔', 25.02327, 121.468055);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (98, 'BL09', '板南線', '江子翠', 25.030265, 121.47257);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (99, 'BL10', '板南線', '龍山寺', 25.03528, 121.500325);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (100, 'BL11,G12', '板南線', '西門', 25.042025, 121.508175);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (101, 'BL13', '板南線', '善導寺', 25.04468, 121.523885);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (102, 'BL14,O07', '板南線', '忠孝新生', 25.042498, 121.53321);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (103, 'BL16', '板南線', '忠孝敦化', 25.041505, 121.55045);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (104, 'BL17', '板南線', '國父紀念館', 25.04137, 121.557815);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (105, 'BL18', '板南線', '市政府', 25.041135, 121.565685);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (106, 'BL19', '板南線', '永春', 25.040855, 121.5762);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (107, 'BL20', '板南線', '後山埤', 25.044715, 121.58227);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (108, 'BL21', '板南線', '昆陽', 25.0504585, 121.5932285);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (109, 'BL22', '板南線', '南港', 25.052035, 121.60697);
+-- 轉乘站第二路線 entry（站名、經緯度與原站相同；南京復興第二路線為文湖線 BR11，原站已是松山新店線 G16）
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (110, 'R05', '淡水信義線', '大安', 25.033311, 121.54237);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (111, 'BL15', '板南線', '忠孝復興', 25.041749, 121.545026);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (112, 'BR11', '文湖線', '南京復興', 25.052044, 121.544303);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (113, 'BL12', '板南線', '台北車站', 25.04631, 121.517415);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (114, 'G14', '松山新店線', '中山', 25.052621, 121.520364);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (115, 'O11', '中和新蘆線', '民權西路', 25.06235, 121.519585);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (116, 'O08', '中和新蘆線', '松江南京', 25.052693, 121.53285);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (117, 'O07', '中和新蘆線', '忠孝新生', 25.042498, 121.53321);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (118, 'BL23', '板南線', '南港展覽館', 25.054919, 121.616861);
+
+-- 環狀線第一階段 Y07-Y20 共 14 站（第 5 步補入，2026-12-11）
+-- 座標來源：臺北捷運公司車站資訊頁的 Google 地圖座標（web.metro.taipei），
+-- 例如十四張 Latitude=24.984333, Longitude=121.527698、幸福 25.050282, 121.460216；
+-- 轉乘站大坪林、景安、頭前庄與上方 data.taipei 座標完全一致，板橋為環狀線站體位置（與板南線 BL07 略有距離）。
+-- 注意：新北捷運 TDX 平台的 MRTStationListMCT.xml（2026-12-11 版）多站座標錯位
+-- （例如十四張寫成南港座標、秀朗橋重複大坪林），故不採用該檔座標。
+-- 計數：官方台北捷運 118 筆不含環狀線；加上環狀線 14 筆共 132 筆。
+-- 其中大坪林、景安、板橋、頭前庄與既有站同名（轉乘），新增實體站 10 個，實體站共 109+10=119 個。
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (119, 'Y07', '環狀線', '大坪林', 24.9827205, 121.54134);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (120, 'Y08', '環狀線', '十四張', 24.984333, 121.527698);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (121, 'Y09', '環狀線', '秀朗橋', 24.9905493, 121.5250505);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (122, 'Y10', '環狀線', '景平', 24.9919681, 121.5165532);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (123, 'Y11', '環狀線', '景安', 24.99392, 121.505114);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (124, 'Y12', '環狀線', '中和', 25.0019806, 121.4960519);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (125, 'Y13', '環狀線', '橋和', 25.0044131, 121.4904608);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (126, 'Y14', '環狀線', '中原', 25.0084104, 121.4841593);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (127, 'Y15', '環狀線', '板新', 25.0144914, 121.4722124);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (128, 'Y16', '環狀線', '板橋', 25.015156, 121.464825);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (129, 'Y17', '環狀線', '新埔民生', 25.026125, 121.466839);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (130, 'Y18', '環狀線', '頭前庄', 25.039735, 121.461655);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (131, 'Y19', '環狀線', '幸福', 25.050282, 121.460216);
+INSERT INTO station (id, code, line, name, latitude, longitude) VALUES (132, 'Y20', '環狀線', '新北產業園區', 25.0615483, 121.4599257);

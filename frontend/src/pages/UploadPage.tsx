@@ -1,0 +1,141 @@
+import { useEffect, useState } from 'react'
+import type { Station } from '../api'
+import { ApiError, isLoggedIn, listStations, uploadPost } from '../api'
+
+interface Props {
+  onNeedLogin: () => void
+  onUploaded: () => void
+}
+
+const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp']
+const MAX_FILE_SIZE = 10 * 1024 * 1024
+
+/**
+ * 上傳頁：登入後選車站、選 1-2 張手機照片、寫一句話。
+ * 第 6 步起後端 POST /api/posts 一次收 1-2 張，同一篇貼文帶兩張照片；
+ * 後端規則：每人每站最多 2 張（照照片總數算），超過回 400。
+ */
+export default function UploadPage({ onNeedLogin, onUploaded }: Props) {
+  const [stations, setStations] = useState<Station[]>([])
+  const [stationId, setStationId] = useState('')
+  const [caption, setCaption] = useState('')
+  const [files, setFiles] = useState<File[]>([])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [done, setDone] = useState('')
+
+  useEffect(() => {
+    listStations()
+      .then(setStations)
+      .catch((e) => setError(e instanceof ApiError ? e.message : '載入車站失敗，請確認後端已啟動（Port 8083）'))
+  }, [])
+
+  function handleFiles(list: FileList | null) {
+    if (!list) return
+    const picked = [...list]
+    if (picked.length > 2) {
+      setError('一篇貼文最多 2 張照片，請重新選擇')
+      return
+    }
+    const bad = picked.find((f) => !ACCEPTED_TYPES.includes(f.type) || f.size > MAX_FILE_SIZE)
+    if (bad) {
+      setError('只收 JPG、PNG、WebP，單張上限 10MB')
+      return
+    }
+    setError('')
+    setFiles(picked)
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    if (!isLoggedIn()) {
+      onNeedLogin()
+      return
+    }
+    if (!stationId) {
+      setError('請先選一個車站')
+      return
+    }
+    if (files.length === 0) {
+      setError('請選一張照片（最多 2 張）')
+      return
+    }
+    setBusy(true)
+    setError('')
+    setDone('')
+    try {
+      await uploadPost(Number(stationId), caption, files)
+      setDone(`上傳成功！一篇貼文共 ${files.length} 張照片`)
+      setFiles([])
+      setCaption('')
+      onUploaded()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '上傳失敗，請再試一次')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!isLoggedIn()) {
+    return (
+      <div>
+        <p>上傳照片要先登入。</p>
+        <button type="button" onClick={onNeedLogin}>
+          去登入
+        </button>
+      </div>
+    )
+  }
+
+  return (
+    <form className="upload-form" onSubmit={handleSubmit}>
+      <h2>上傳照片</h2>
+      <label>
+        車站
+        <select value={stationId} onChange={(e) => setStationId(e.target.value)}>
+          <option value="">請選擇車站</option>
+          {stations.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}（{s.line} {s.code}）
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        照片（1-2 張，JPG / PNG / WebP，單張上限 10MB）
+        <input
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          capture="environment"
+          multiple
+          onChange={(e) => handleFiles(e.target.files)}
+        />
+      </label>
+      {files.length > 0 && (
+        <ul className="file-list">
+          {files.map((f) => (
+            <li key={f.name}>
+              {f.name}（{(f.size / 1024 / 1024).toFixed(1)} MB）
+            </li>
+          ))}
+        </ul>
+      )}
+      <label>
+        一句話（可不填）
+        <input
+          type="text"
+          value={caption}
+          maxLength={200}
+          placeholder="例如：台北車站的黃昏"
+          onChange={(e) => setCaption(e.target.value)}
+        />
+      </label>
+      <p className="page-hint">一篇貼文可帶 1-2 張；每人每站最多 2 張照片，超過後端會擋下。</p>
+      <button type="submit" disabled={busy}>
+        {busy ? '上傳中…' : '上傳'}
+      </button>
+      {error && <p className="error">{error}</p>}
+      {done && <p className="success">{done}</p>}
+    </form>
+  )
+}

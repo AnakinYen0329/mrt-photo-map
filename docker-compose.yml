@@ -1,0 +1,81 @@
+# 捷運拍照地圖一鍵啟動：app + PostgreSQL 16 + Redis 7 + MinIO
+# 用法：cp .env.example .env（改密碼與 JWT_SECRET）後 docker compose up --build
+# 啟動後：API http://localhost:8083 ，MinIO 控制台 http://localhost:9001
+services:
+  app:
+    build: .
+    ports:
+      - "8083:8083"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/mrtmap
+      SPRING_DATASOURCE_USERNAME: mrtmap
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-mrtmap}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      STORAGE_TYPE: minio
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
+      # 瀏覽器看照片用的公開網址：本機開發用 localhost:9000，部署時改成自己的網域 / CDN
+      MINIO_PUBLIC_URL: ${MINIO_PUBLIC_URL:-http://localhost:9000/mrt-photos}
+      JWT_SECRET: ${JWT_SECRET}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    volumes:
+      # MinIO 寫入失敗時的本機備援目錄
+      - ./uploads:/app/uploads
+
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: mrtmap
+      POSTGRES_USER: mrtmap
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mrtmap}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mrtmap -d mrtmap"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio-data:/data
+    command: server /data --console-address ":9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres-data:
+  redis-data:
+  minio-data:

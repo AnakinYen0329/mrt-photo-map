@@ -1,0 +1,281 @@
+:root {
+  font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+  color: #1a1a1a;
+  background: #f5f5f2;
+}
+
+body {
+  margin: 0;
+}
+
+.app {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 0 12px 32px;
+  box-sizing: border-box;
+}
+
+.app-header {
+  padding: 16px 0 8px;
+}
+
+.app-header h1 {
+  margin: 0;
+  font-size: 26px;
+}
+
+.app-subtitle {
+  margin: 4px 0 12px;
+  color: #666;
+  font-size: 14px;
+}
+
+.app-nav {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+  background: #fff;
+  padding: 6px 12px;
+}
+
+button:hover:not(:disabled) {
+  background: #eee;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+button.active {
+  background: #1a1a1a;
+  color: #fff;
+  border-color: #1a1a1a;
+}
+
+.app-main {
+  margin-top: 12px;
+}
+
+.page-hint {
+  color: #666;
+  font-size: 14px;
+}
+
+.error {
+  color: #c00;
+}
+
+.success {
+  color: #1d7a4a;
+}
+
+.map {
+  height: 60vh;
+  min-height: 360px;
+  border-radius: 12px;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.station-posts {
+  margin-top: 16px;
+}
+
+.station-posts h2 {
+  font-size: 20px;
+}
+
+.station-line {
+  color: #666;
+  font-size: 14px;
+  font-weight: normal;
+}
+
+.post-card {
+  background: #fff;
+  border: 1px solid #e0e0e0;
+  border-radius: 12px;
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+
+.post-card img {
+  width: 100%;
+  display: block;
+}
+
+.post-no-photo {
+  padding: 32px;
+  text-align: center;
+  color: #999;
+  background: #eee;
+}
+
+.post-body {
+  padding: 12px;
+}
+
+.post-meta {
+  font-size: 14px;
+}
+
+.post-time {
+  color: #999;
+}
+
+.post-caption {
+  margin: 8px 0;
+}
+
+.post-stats {
+  font-size: 14px;
+  margin: 8px 0;
+}
+
+.post-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.rate-label {
+  font-size: 14px;
+}
+
+.rate-buttons {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.rate-buttons button {
+  padding: 4px 8px;
+}
+
+.rate-buttons button.selected {
+  background: #ffb700;
+  border-color: #ffb700;
+}
+
+.post-hint {
+  color: #666;
+  font-size: 13px;
+}
+
+.load-more {
+  width: 100%;
+  padding: 10px;
+}
+
+.upload-form,
+.auth-form {
+  background: #fff;
+  border: 1px solid #e0e0e0;
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.upload-form label,
+.auth-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.upload-form select,
+.upload-form input,
+.auth-form input {
+  font: inherit;
+  padding: 8px;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+}
+
+.file-list {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 14px;
+}
+
+.link-button {
+  border: none;
+  background: none;
+  color: #1d5fa8;
+  text-align: left;
+  padding: 0;
+}
+
+.app-footer {
+  margin-top: 24px;
+  color: #999;
+  font-size: 13px;
+}
+
+.station-search {
+  margin-bottom: 12px;
+}
+
+.station-search input {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  padding: 10px 12px;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+}
+
+.search-results {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  background: #fff;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.search-results li + li {
+  border-top: 1px solid #eee;
+}
+
+.search-results button {
+  width: 100%;
+  text-align: left;
+  border: none;
+  border-radius: 0;
+  padding: 10px 12px;
+}
+
+.search-results span {
+  color: #666;
+  font-size: 14px;
+}
+
+.photo-switcher {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 6px 0 0;
+  font-size: 14px;
+  color: #666;
+}
+
+.photo-switcher button {
+  padding: 2px 12px;
+  font-size: 18px;
+  line-height: 1.4;
+}
