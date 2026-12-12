@@ -15,6 +15,16 @@
 | --- | --- | --- |
 | ![地圖頁](docs/images/map.svg) | ![動態牆](docs/images/feed.svg) | ![上傳照片](docs/images/upload.svg) |
 
+### 範例照片
+
+以下為作者實際拍攝、上傳到對應車站的範例照片，依序為淡水、圓山、台北101/世貿、國父紀念館：
+
+| 淡水站（R28）— 淡水河橋景 | 圓山站（R14）— 圓山大飯店夜景 |
+| --- | --- |
+| ![淡水站範例照片](docs/images/examples/tamsui.jpg) | ![圓山站範例照片](docs/images/examples/yuanshan.jpg) |
+| **台北101/世貿站（R03）— 台北101夜景** | **國父紀念館站（BL17）— 大巨蛋棒球場** |
+| ![台北101/世貿站範例照片](docs/images/examples/taipei101.jpg) | ![國父紀念館站範例照片](docs/images/examples/sun-yat-sen-memorial-hall.jpg) |
+
 ## 功能
 
 - **地圖看照片**：Leaflet 地圖顯示 119 個實體車站（6 條路線不同顏色），點車站看該站照片；可搜尋站名、路線名或代碼（例如「十四張」「環狀線」「Y08」），點結果地圖飛到該站。
@@ -168,7 +178,7 @@ mrt-photo-map/
 ├── src/main/resources/   # application.properties、data.sql（132 筆車站）
 ├── src/test/             # 後端 29 個測試
 ├── frontend/             # React + TypeScript + Leaflet（見 frontend/README.md）
-├── docs/images/          # README 示意圖
+├── docs/images/          # README 示意圖與範例照片（examples/：淡水、圓山、台北101/世貿、國父紀念館）
 ├── docker-compose.yml    # app + PostgreSQL + Redis + MinIO
 ├── Dockerfile
 └── .env.example          # 環境變數範本（複製為 .env 後改值）
