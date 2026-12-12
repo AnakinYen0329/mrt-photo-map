@@ -134,9 +134,14 @@ class Step3InfrastructureTest {
     void dockerComposeDefinesAllFourServices() throws Exception {
         Path compose = Path.of("docker-compose.yml");
         String text = Files.readString(compose);
+        assertTrue(text.contains("\n  app:\n"), "docker-compose.yml 應含 app 服務");
+        assertTrue(text.contains("\n  postgres:\n"), "docker-compose.yml 應含 postgres 服務");
+        assertTrue(text.contains("\n  redis:\n"), "docker-compose.yml 應含 redis 服務");
+        assertTrue(text.contains("\n  minio:\n"), "docker-compose.yml 應含 minio 服務");
         assertTrue(text.contains("postgres:16"), "docker-compose.yml 應含 postgres:16");
         assertTrue(text.contains("redis:7"), "docker-compose.yml 應含 redis:7");
-        assertTrue(text.contains("minio/minio"), "docker-compose.yml 應含 minio");
+        // MinIO 官方映像已從 Docker Hub 移除，改用 S3 相容的社群 fork Silo
+        assertTrue(text.contains("image: pgsty/silo:"), "docker-compose.yml 物件儲存應使用 Silo 映像");
         assertTrue(text.contains("SPRING_DATASOURCE_URL"), "docker-compose.yml 應設定 PostgreSQL 連線");
         assertTrue(text.contains("STORAGE_TYPE: minio"), "docker-compose.yml 應設定儲存為 minio");
     }
