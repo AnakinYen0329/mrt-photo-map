@@ -59,7 +59,7 @@ docker compose up --build
 # MinIO 控制台：http://localhost:9001
 ```
 
-> ⚠️ 誠實說明：開發沙箱裡沒有 Docker，`docker compose up` 尚未實跑驗證，PostgreSQL / Redis / MinIO 的真實連線還沒驗證；目前是用自動化測試驗證邏輯與降級行為（見下方「測試」）。第一次在自己機器上跑若有問題，歡迎開 issue。
+> ✅ 已驗證：GitHub Actions 的 docker-integration job 已實跑 `docker compose up`，驗證 PostgreSQL / Redis / MinIO 相容儲存的真實連線（車站查詢、註冊登入、照片上傳存入物件儲存並讀回、評分）。註：MinIO 官方映像已從 Docker Hub 移除，compose 改用 S3 相容的社群 fork 映像 Silo，`MINIO_*` 設定不變。
 
 ### 方式二：本機開發（後端 + 前端分開跑）
 
@@ -147,7 +147,7 @@ cd frontend && npm run build
 
 ## 目前限制（誠實寫）
 
-- Docker Compose 與 PostgreSQL / Redis / MinIO 真實連線尚未實跑驗證（開發沙箱無 Docker），只有測試驗證邏輯與降級。
+- Docker Compose 與 PostgreSQL / Redis / MinIO 相容儲存（Silo 映像，官方 MinIO 映像已從 Docker Hub 移除）真實連線已由 GitHub Actions docker-integration job 實跑驗證；本機開發沙箱本身無 Docker，未在本機實跑。
 - 沒有追蹤車站、個人頁面、取消按讚。
 - 資料庫 `ddl-auto` 預設 `create-drop` 會重建資料表；已有正式資料要保留，需另外寫資料遷移，目前沒有遷移腳本。
 - 後端沒開 CORS，前端開發靠 Vite proxy；正式部署需自行處理。
