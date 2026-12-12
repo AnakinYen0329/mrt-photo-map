@@ -9,21 +9,11 @@
 
 ## 畫面範例
 
-> 以下為依實際前端介面繪製的示意圖（正式版地圖使用 Leaflet + OpenStreetMap 圖磚，照片為使用者上傳的真實照片）。
+以下為作者實際拍攝、上傳到對應車站的範例照片：
 
-| 地圖頁 | 動態牆 | 上傳照片 |
-| --- | --- | --- |
-| ![地圖頁](docs/images/map.svg) | ![動態牆](docs/images/feed.svg) | ![上傳照片](docs/images/upload.svg) |
-
-### 範例照片
-
-以下為作者實際拍攝、上傳到對應車站的範例照片，依序為淡水、圓山、台北101/世貿、國父紀念館：
-
-| 淡水站（R28）— 淡水河橋景 | 圓山站（R14）— 圓山大飯店夜景 |
+| 淡水站（R28）— 淡水河橋景 | 台北101/世貿站（R03）— 台北101夜景 |
 | --- | --- |
-| ![淡水站範例照片](docs/images/examples/tamsui.jpg) | ![圓山站範例照片](docs/images/examples/yuanshan.jpg) |
-| **台北101/世貿站（R03）— 台北101夜景** | **國父紀念館站（BL17）— 大巨蛋棒球場** |
-| ![台北101/世貿站範例照片](docs/images/examples/taipei101.jpg) | ![國父紀念館站範例照片](docs/images/examples/sun-yat-sen-memorial-hall.jpg) |
+| ![淡水站範例照片](docs/images/examples/tamsui.jpg) | ![台北101/世貿站範例照片](docs/images/examples/taipei101.jpg) |
 
 ## 功能
 
@@ -178,7 +168,7 @@ mrt-photo-map/
 ├── src/main/resources/   # application.properties、data.sql（132 筆車站）
 ├── src/test/             # 後端 29 個測試
 ├── frontend/             # React + TypeScript + Leaflet（見 frontend/README.md）
-├── docs/images/          # README 示意圖與範例照片（examples/：淡水、圓山、台北101/世貿、國父紀念館）
+├── docs/images/examples/ # README 範例照片（淡水、台北101/世貿）
 ├── docker-compose.yml    # app + PostgreSQL + Redis + MinIO
 ├── Dockerfile
 └── .env.example          # 環境變數範本（複製為 .env 後改值）
