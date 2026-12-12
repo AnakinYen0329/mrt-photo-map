@@ -1,0 +1,133 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend-tests:
+    name: Backend tests (Java 21)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Run backend tests
+        run: mvn -B test
+
+  frontend-tests:
+    name: Frontend tests and build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  docker-integration:
+    name: Docker Compose integration (PostgreSQL / Redis / MinIO)
+    runs-on: ubuntu-latest
+    # CI 專用測試值，不是真實 secret；正式環境務必用自己的環境變數覆寫。
+    env:
+      POSTGRES_PASSWORD: ci-test-postgres-password
+      MINIO_ROOT_USER: ci-minio-user
+      MINIO_ROOT_PASSWORD: ci-test-minio-password
+      MINIO_PUBLIC_URL: http://localhost:9000/mrt-photos
+      JWT_SECRET: Y2ktb25seS10ZXN0LWp3dC1zZWNyZXQtZm9yLWdpdGh1Yi1hY3Rpb25zLTAxMjM0NTY3ODk=
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start full stack with Docker Compose
+        run: docker compose up --build -d
+
+      - name: Wait for app to answer
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:8083/api/stations -o /tmp/stations.json; then
+              echo "app is up"
+              exit 0
+            fi
+            echo "waiting for app... ($i/60)"
+            sleep 5
+          done
+          echo "app did not become ready in time"
+          docker compose ps
+          docker compose logs
+          exit 1
+
+      - name: Verify stations, auth, upload to MinIO, and rating
+        run: |
+          set -euo pipefail
+
+          count=$(jq 'length' /tmp/stations.json)
+          echo "stations: $count"
+          test "$count" = "132"
+
+          # 註冊 + 登入（PostgreSQL 真實寫入/讀取）
+          curl -fsS -X POST http://localhost:8083/api/auth/register \
+            -H 'Content-Type: application/json' \
+            -d '{"username":"ci-user","password":"ci-test-password"}'
+          echo
+          token=$(curl -fsS -X POST http://localhost:8083/api/auth/login \
+            -H 'Content-Type: application/json' \
+            -d '{"username":"ci-user","password":"ci-test-password"}' | jq -r '.token')
+          test -n "$token" && test "$token" != "null"
+
+          # 上傳一張照片（MinIO 真實寫入；photoUrl 必須是 MinIO 公開網址，不是本機備援路徑）
+          station_id=$(jq -r '.[0].id' /tmp/stations.json)
+          post=$(curl -fsS -X POST http://localhost:8083/api/posts \
+            -H "Authorization: Bearer $token" \
+            -F "stationId=$station_id" \
+            -F "caption=CI integration test" \
+            -F "photos=@docs/images/examples/tamsui.jpg;type=image/jpeg")
+          echo "$post" | jq .
+          post_id=$(echo "$post" | jq -r '.id')
+          photo_url=$(echo "$post" | jq -r '.photos[0].photoUrl')
+          echo "photoUrl: $photo_url"
+          case "$photo_url" in
+            http://localhost:9000/mrt-photos/*) ;;
+            *) echo "photo was not stored in MinIO (fell back to local?)"; exit 1 ;;
+          esac
+          # 照片真的能從 MinIO 讀回來
+          curl -fsS "$photo_url" -o /tmp/downloaded-photo.jpg
+          test -s /tmp/downloaded-photo.jpg
+
+          # 評分 9 分，確認平均分（Redis 快取路徑一併走過）
+          rating=$(curl -fsS -X POST "http://localhost:8083/api/posts/$post_id/rate" \
+            -H "Authorization: Bearer $token" \
+            -H 'Content-Type: application/json' \
+            -d '{"score":9}')
+          echo "$rating" | jq .
+          test "$(echo "$rating" | jq -r '.averageRating')" = "9.0" || \
+            test "$(echo "$rating" | jq -r '.averageRating')" = "9"
+
+          # 動態牆看得到剛上傳的貼文
+          curl -fsS "http://localhost:8083/api/feed" | jq -e --argjson id "$post_id" \
+            '.content[] | select(.id == $id)' > /dev/null
+          echo "Docker integration checks passed"
+
+      - name: Show logs on failure
+        if: failure()
+        run: |
+          docker compose ps
+          docker compose logs
+
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
