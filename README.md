@@ -124,7 +124,7 @@ npm run dev            # http://localhost:5173
 | --- | --- | --- |
 | POST | `/api/auth/register` | 註冊，帳號重複回 409 |
 | POST | `/api/auth/login` | 登入回 JWT，帳密錯誤回 401 |
-| POST | `/api/posts` | 上傳貼文（multipart：`stationId`、`caption` 可選、`photos` 1–2 個檔案） |
+| POST | `/api/posts` | 上傳貼文（multipart：`stationId`、`caption` 可選、`photos` 1 個檔案） |
 | POST | `/api/posts/{id}/like` | 按讚（冪等） |
 | POST | `/api/posts/{id}/rate` | 評分 `{"score":8}`，1–10 分 |
 | GET | `/api/me/profile` | 個人頁：自己的貼文、追蹤車站、追蹤車站最新貼文（最多 20 篇） |

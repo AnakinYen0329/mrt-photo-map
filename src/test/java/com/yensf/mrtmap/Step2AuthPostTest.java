@@ -151,12 +151,11 @@ class Step2AuthPostTest {
     }
 
     @Test
-    void thirdUploadToSameStationReturns400() throws Exception {
+    void secondUploadToSameStationReturns400() throws Exception {
         String token = registerAndLogin();
         uploadPost(token, 1, "one.jpg");
-        uploadPost(token, 1, "two.jpg");
         mockMvc.perform(multipart("/api/posts")
-                        .file(photo("three.jpg"))
+                        .file(photo("two.jpg"))
                         .param("stationId", "1")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isBadRequest());

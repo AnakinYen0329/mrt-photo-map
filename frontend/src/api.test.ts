@@ -82,29 +82,28 @@ describe('uploadPost（API 封裝）', () => {
     clearSession()
   })
 
-  it('2 張照片同一次請求送出（photos 欄位重複帶），只打一次 API', async () => {
+  it('1 張照片以 photos 欄位送出，只打一次 API', async () => {
     setSession('test-token', 'matthew')
     const fetchMock = vi.fn(async () => ({
       ok: true,
       status: 201,
-      json: async () => ({ id: 9, photos: [{ photoUrl: '/uploads/a.jpg' }, { photoUrl: '/uploads/b.jpg' }] }),
+      json: async () => ({ id: 9, photos: [{ photoUrl: '/uploads/a.jpg' }] }),
     }))
     vi.stubGlobal('fetch', fetchMock)
 
     const files = [
       new File(['a'], 'a.jpg', { type: 'image/jpeg' }),
-      new File(['b'], 'b.jpg', { type: 'image/jpeg' }),
     ]
-    const res = await uploadPost(120, '兩張同一篇', files)
+    const res = await uploadPost(120, '一張就好', files)
 
-    expect(res.photos).toHaveLength(2)
+    expect(res.photos).toHaveLength(1)
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [path, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
     expect(path).toBe('/api/posts')
     const form = init.body as FormData
     expect(form.get('stationId')).toBe('120')
-    expect(form.get('caption')).toBe('兩張同一篇')
-    expect(form.getAll('photos')).toHaveLength(2)
+    expect(form.get('caption')).toBe('一張就好')
+    expect(form.getAll('photos')).toHaveLength(1)
     expect(form.get('photo')).toBeNull()
   })
 })

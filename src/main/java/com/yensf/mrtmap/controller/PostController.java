@@ -43,7 +43,7 @@ public class PostController {
 
     /**
      * 上傳一篇貼文（每篇 1 張照片）：multipart 欄位 {@code photos} 可重複帶
-     * 1-2 個檔案；舊版單張欄位 {@code photo} 仍相容，兩者可併用，總數一樣 1-2 張。
+     * 1 個檔案；舊版單張欄位 {@code photo} 仍相容，兩者併用總數一樣只能 1 張。
      */
     @PostMapping("/api/posts")
     @ResponseStatus(HttpStatus.CREATED)

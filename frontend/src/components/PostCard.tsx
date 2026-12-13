@@ -50,7 +50,7 @@ export default function PostCard({ post, onChanged, onNeedLogin }: Props) {
     }
   }
 
-  // 第 6 步起一篇可帶 1-2 張；舊資料沒有 photos 時退回單張 photoUrl。
+  // 新貼文 1 張，既有 2 張舊貼文相容；舊資料沒有 photos 時退回單張 photoUrl。
   const photos =
     post.photos && post.photos.length > 0
       ? post.photos

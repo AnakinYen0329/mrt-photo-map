@@ -114,7 +114,7 @@ public class PostService {
         if (postRepository.countPhotosByUserAndStation(user, station) + photos.size()
                 > MAX_PHOTOS_PER_USER_PER_STATION) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Each user can upload at most 2 photos per station");
+                    "Each user can upload at most " + MAX_PHOTOS_PER_USER_PER_STATION + " photo per station");
         }
 
         Post post = new Post(user, station, cleanCaption);
