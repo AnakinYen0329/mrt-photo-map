@@ -9,4 +9,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByUsername(String username);
 
     boolean existsByUsername(String username);
+
+    /** email 一律以正規化（trim + lowercase）後的值查詢。 */
+    Optional<User> findByEmail(String email);
+
+    boolean existsByEmail(String email);
 }

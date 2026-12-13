@@ -263,3 +263,55 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
   padding: 12px 24px; border: none; border-radius: 999px;
   background: #0f1419; color: #fff; font-weight: 700; margin: 0 16px;
 }
+
+/* ---------- 帳號（登入/註冊/驗證/設定） ---------- */
+.field { display: flex; flex-direction: column; gap: 8px; }
+.field label { font-size: 14px; font-weight: 600; color: var(--muted); }
+.field input {
+  font: inherit; font-size: 16px; color: #0f1419;
+  padding: 14px; border: 1px solid var(--border-strong); border-radius: 12px; background: #fff; width: 100%;
+}
+.field input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: var(--accent); }
+.field input[aria-invalid='true'] { border-color: #d92d20; }
+.field-error { color: #d92d20; font-size: 14px; margin: 0; }
+.auth-note { color: var(--muted); font-size: 14px; line-height: 1.5; margin: 0; }
+.auth-links { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.auth-panel p { line-height: 1.6; margin: 0; }
+.secondary-button {
+  padding: 10px 20px; border-radius: 999px; font-weight: 700; font-size: 15px;
+  border: 1px solid var(--border-strong); background: #fff; color: #0f1419; width: fit-content;
+}
+.secondary-button:hover:not(:disabled) { background: var(--hover); }
+.password-field { position: relative; }
+.password-field input { padding-right: 72px; }
+.password-toggle {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  border: none; background: none; color: var(--accent);
+  font-size: 14px; font-weight: 700; padding: 8px 10px; border-radius: 999px;
+}
+.password-toggle:hover { background: #e8f5fe; }
+.password-strength { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+.strength-bar {
+  flex: 1; height: 6px; border-radius: 999px; background: var(--border); overflow: hidden; display: block;
+}
+.strength-bar > span { display: block; height: 100%; border-radius: 999px; transition: width 0.2s; }
+.strength-0 > span, .strength-1 > span, .strength-2 > span { background: #d92d20; }
+.strength-3 > span { background: #f79009; }
+.strength-4 > span, .strength-5 > span { background: #067647; }
+.verify-banner {
+  padding: 12px 16px; border-bottom: 1px solid var(--border);
+  background: #fffaeb; display: flex; flex-direction: column; gap: 10px; align-items: flex-start;
+}
+.verify-banner p { margin: 0; font-size: 14px; line-height: 1.5; }
+.verify-banner-message { color: var(--muted); }
+.account-settings .account-error { padding: 0; }
+.account-rows { display: flex; flex-direction: column; gap: 12px; padding-bottom: 4px; }
+.account-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0; font-size: 16px; }
+.account-label { color: var(--muted); font-size: 14px; font-weight: 600; min-width: 52px; }
+.badge { padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+.badge-verified { background: #ecfdf3; color: #067647; }
+.badge-unverified { background: #fffaeb; color: #b54708; }
+.account-action { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.account-form { display: flex; flex-direction: column; gap: 14px; padding: 14px 0 18px; }
+.account-form h4 { margin: 6px 0 0; font-size: 16px; font-weight: 800; }
+.account-form .error, .account-form .success { padding: 0; margin: 0; }

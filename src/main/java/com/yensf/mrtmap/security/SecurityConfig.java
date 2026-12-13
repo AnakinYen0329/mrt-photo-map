@@ -27,8 +27,11 @@ import java.util.List;
 
 /**
  * 安全設定：無狀態 JWT 認證。
- * 公開：註冊/登入、所有 GET 查詢（車站、動態牆、某站貼文、評分統計、上傳的照片檔）。
- * 需登入：上傳照片、按讚、評分、追蹤車站與個人頁（/api/me/**）。未帶有效 token 存取受保護端點時回 401（不是 403）。
+ * 公開：帳號端點中的 register / login / refresh / logout / verify-email /
+ * forgot-password / reset-password（明確清單，不再整包 /api/auth/** 放行），
+ * 以及所有 GET 查詢（車站、動態牆、某站貼文、評分統計、上傳的照片檔）。
+ * 需登入：resend-verification / email / change-password / auth/me、上傳照片、按讚、
+ * 評分、追蹤車站與個人頁（/api/me/**）。未帶有效 token 存取受保護端點時回 401（不是 403）。
  */
 @Configuration
 public class SecurityConfig {
@@ -42,7 +45,7 @@ public class SecurityConfig {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOrigins(Arrays.stream(allowedOrigins.split(","))
                 .map(String::trim).filter(o -> !o.isEmpty()).toList());
-        config.setAllowedMethods(List.of("GET", "POST", "DELETE", "OPTIONS"));
+        config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type"));
         config.setMaxAge(3600L);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
@@ -93,7 +96,16 @@ public class SecurityConfig {
                                 response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized")))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/error").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/auth/**").permitAll()
+                        // 帳號公開端點明確清單；resend-verification / email /
+                        // change-password / me 不在此列，需登入。
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/auth/register",
+                                "/api/auth/login",
+                                "/api/auth/refresh",
+                                "/api/auth/logout",
+                                "/api/auth/verify-email",
+                                "/api/auth/forgot-password",
+                                "/api/auth/reset-password").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/stations/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/feed").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/posts/*/ratings").permitAll()

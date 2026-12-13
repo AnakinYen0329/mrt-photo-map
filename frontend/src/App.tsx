@@ -1,6 +1,14 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import './index.css'
-import { clearSession, getUsername, isLoggedIn } from './api'
+import {
+  ApiError,
+  getEmailVerified,
+  getMe,
+  getUsername,
+  isLoggedIn,
+  logout,
+  resendVerification,
+} from './api'
 import AuthPage from './pages/AuthPage'
 import FeedPage from './pages/FeedPage'
 import MapPage from './pages/MapPage'
@@ -34,22 +42,77 @@ const ICONS = {
 }
 
 export default function App() {
-  const [view, setView] = useState<View>('map')
+  // 驗證/重設信連結（/?verifyToken=XXX、/?resetToken=XXX）：一進站就導到帳號頁處理
+  const [authTokens] = useState(() => {
+    const params = new URLSearchParams(window.location.search)
+    return { verifyToken: params.get('verifyToken'), resetToken: params.get('resetToken') }
+  })
+  const [pendingAuthToken, setPendingAuthToken] = useState(authTokens)
+  const [view, setView] = useState<View>(
+    authTokens.verifyToken || authTokens.resetToken ? 'auth' : 'map',
+  )
   const [username, setUsername] = useState<string | null>(getUsername())
+  const [emailVerified, setEmailVerified] = useState<boolean | null>(getEmailVerified())
+  const [resendMessage, setResendMessage] = useState('')
+
+  // token 已交給 AuthPage 後清掉網址參數，避免重新整理或分享網址時重複使用
+  useEffect(() => {
+    if (authTokens.verifyToken || authTokens.resetToken) {
+      window.history.replaceState(null, '', window.location.pathname)
+    }
+  }, [authTokens])
+
+  // 登入後跟後端校正 email 驗證狀態（失敗不擋使用；session 失效時同步登出狀態）
+  const refreshMe = useCallback(() => {
+    if (!isLoggedIn()) return
+    getMe()
+      .then((me) => {
+        setUsername(me.username)
+        setEmailVerified(me.emailVerified)
+      })
+      .catch(() => {
+        if (!isLoggedIn()) {
+          setUsername(null)
+          setEmailVerified(null)
+        }
+      })
+  }, [])
+
+  useEffect(() => {
+    refreshMe()
+  }, [refreshMe])
 
   function goAuth() {
+    setPendingAuthToken({ verifyToken: null, resetToken: null })
     setView('auth')
   }
 
   function handleAuthDone() {
+    setPendingAuthToken({ verifyToken: null, resetToken: null })
     setUsername(getUsername())
+    setEmailVerified(getEmailVerified())
+    setResendMessage('')
     setView('feed')
+    refreshMe()
   }
 
-  function handleLogout() {
-    clearSession()
+  async function handleLogout() {
+    await logout()
     setUsername(null)
+    setEmailVerified(null)
+    setResendMessage('')
     setView('map')
+  }
+
+  async function handleResendVerification() {
+    setResendMessage('')
+    try {
+      await resendVerification()
+      setResendMessage('驗證信已重寄，請去信箱查看（沒收到請看垃圾信件匣）')
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 429) setResendMessage('重寄太頻繁，請稍後再試')
+      else setResendMessage(err instanceof ApiError ? err.message : '重寄失敗，請再試一次')
+    }
   }
 
   const navItems: { view: View; label: string; icon: string }[] = [
@@ -122,12 +185,30 @@ export default function App() {
             </button>
           )}
         </header>
+        {isLoggedIn() && username && emailVerified === false && (
+          <div className="verify-banner" role="status">
+            <p>
+              你的 email 尚未驗證，驗證信已寄出，請去信箱點連結完成驗證（沒收到請看垃圾信件匣）。
+              上傳、按讚、評分與追蹤需先完成驗證。
+            </p>
+            <button type="button" className="secondary-button" onClick={handleResendVerification}>
+              重寄驗證信
+            </button>
+            {resendMessage && <p className="verify-banner-message">{resendMessage}</p>}
+          </div>
+        )}
         <main className="app-main">
           {view === 'map' && <MapPage onNeedLogin={goAuth} />}
           {view === 'feed' && <FeedPage onNeedLogin={goAuth} />}
           {view === 'upload' && <UploadPage onNeedLogin={goAuth} onUploaded={() => setView('feed')} />}
           {view === 'profile' && <ProfilePage onNeedLogin={goAuth} />}
-          {view === 'auth' && <AuthPage onDone={handleAuthDone} />}
+          {view === 'auth' && (
+            <AuthPage
+              onDone={handleAuthDone}
+              initialVerifyToken={pendingAuthToken.verifyToken}
+              initialResetToken={pendingAuthToken.resetToken}
+            />
+          )}
         </main>
         <footer className="app-footer">
           <p>車站資料：臺北市資料大平臺「臺北捷運車站資料服務」。每人每站最多上傳 1 張照片，單張上限 10MB。</p>

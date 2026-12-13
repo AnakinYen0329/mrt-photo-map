@@ -10,7 +10,8 @@ import org.springframework.stereotype.Service;
 import javax.crypto.SecretKey;
 import java.util.Date;
 
-/** JWT 簽發與驗證（JJWT 0.12.x）。Secret 來自 app.jwt.secret，可用環境變數 JWT_SECRET 覆寫。 */
+/** JWT access token 簽發與驗證（JJWT 0.12.x），預設效期 30 分鐘，過期用 refresh token 輪替換新。
+ * Secret 來自 app.jwt.secret，可用環境變數 JWT_SECRET 覆寫。 */
 @Service
 public class JwtService {
 
@@ -18,7 +19,7 @@ public class JwtService {
     private final long expirationMs;
 
     public JwtService(@Value("${app.jwt.secret}") String secret,
-                      @Value("${app.jwt.expiration-ms:86400000}") long expirationMs) {
+                      @Value("${app.jwt.expiration-ms:1800000}") long expirationMs) {
         byte[] decoded;
         try {
             decoded = Decoders.BASE64.decode(secret);

@@ -4,6 +4,7 @@ import com.yensf.mrtmap.model.Post;
 import com.yensf.mrtmap.model.Rating;
 import com.yensf.mrtmap.model.Station;
 import com.yensf.mrtmap.model.StationFollow;
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -14,18 +15,95 @@ import java.time.Instant;
 
 public class Dtos {
 
-    public record AuthRequest(
+    /**
+     * 註冊。email 是否必填由寄信模式決定（強制驗證時必填，AuthService 檢查），
+     * 所以這裡只驗格式不驗必填；舊版只帶 username/password 的請求在非強制模式仍相容。
+     */
+    public record RegisterRequest(
             @NotBlank @Size(min = 3, max = 30, message = "username must be 3-30 characters")
             @Pattern(regexp = "^[^\\s\\p{C}]+$", message = "username must not contain whitespace or control characters")
             String username,
+            @Email(message = "email must be a valid email address")
+            @Size(max = 254, message = "email must be at most 254 characters") String email,
             // 上限 72：BCrypt 只處理前 72 bytes，超過的部分等於沒設，明確擋下避免誤解。
             @NotBlank @Size(min = 8, max = 72, message = "password must be 8-72 characters") String password) {
+
+        public RegisterRequest {
+            // 前端未填 email 時可能送空字串，視同未填（不要被 @Email 擋下）；有填先 trim。
+            if (email != null) {
+                email = email.isBlank() ? null : email.trim();
+            }
+        }
     }
 
-    public record AuthResponse(String token, String username) {
+    /** 登入。username 欄位可填帳號或 email；密碼錯誤一律 401，不在格式驗證先擋。 */
+    public record LoginRequest(
+            @NotBlank @Size(max = 254, message = "username must be at most 254 characters") String username,
+            @NotBlank @Size(max = 72, message = "password must be at most 72 characters") String password) {
     }
 
-    public record UserResponse(Long id, String username) {
+    /** 登入 / refresh 成功回應：access token（30 分鐘）+ refresh token（7 天，輪替）。 */
+    public record AuthResponse(String token, String refreshToken, String username,
+                               String email, boolean emailVerified) {
+    }
+
+    /** 註冊 / 綁定 email 回應。 */
+    public record UserResponse(Long id, String username, String email, boolean emailVerified) {
+    }
+
+    /** GET /api/auth/me 回應。 */
+    public record MeResponse(Long id, String username, String email, boolean emailVerified,
+                             Instant createdAt) {
+    }
+
+    /** refresh / logout 請求。token 空白時 refresh 回 401、logout 冪等回 204。 */
+    public record RefreshTokenRequest(@Size(max = 512, message = "refreshToken is too long") String refreshToken) {
+    }
+
+    /** email 驗證請求（連結 ?verifyToken= 帶入的原始 token）。 */
+    public record VerifyEmailRequest(@NotBlank @Size(max = 512, message = "token is too long") String token) {
+    }
+
+    public record VerifyEmailResponse(String username, boolean emailVerified) {
+    }
+
+    /** 綁定 / 更換 email 請求（需登入）。 */
+    public record BindEmailRequest(
+            @NotBlank @Email(message = "email must be a valid email address")
+            @Size(max = 254, message = "email must be at most 254 characters") String email) {
+
+        public BindEmailRequest {
+            if (email != null) {
+                email = email.trim();
+            }
+        }
+    }
+
+    /**
+     * 忘記密碼請求。永遠回 generic 訊息防帳號列舉，格式不對也一樣，
+     * 所以刻意不加 @Email / @NotBlank 驗證。
+     */
+    public record ForgotPasswordRequest(String email) {
+    }
+
+    /** 密碼重設請求（連結 ?resetToken= 帶入的原始 token + 新密碼）。 */
+    public record ResetPasswordRequest(
+            @NotBlank @Size(max = 512, message = "token is too long") String token,
+            @NotBlank @Size(min = 8, max = 72, message = "password must be 8-72 characters") String newPassword) {
+    }
+
+    /**
+     * 改密碼請求（需登入）。refreshToken 可選：傳入目前裝置的 refresh token 時保留它，
+     * 其他裝置的 refresh token 全部撤銷。
+     */
+    public record ChangePasswordRequest(
+            @NotBlank @Size(max = 72, message = "password must be at most 72 characters") String currentPassword,
+            @NotBlank @Size(min = 8, max = 72, message = "password must be 8-72 characters") String newPassword,
+            @Size(max = 512, message = "refreshToken is too long") String refreshToken) {
+    }
+
+    /** 通用訊息回應（重寄驗證、忘記密碼、重設/改密碼）。 */
+    public record MessageResponse(String message) {
     }
 
     /** 貼文裡的一張照片。 */

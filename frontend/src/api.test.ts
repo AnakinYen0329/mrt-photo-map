@@ -1,6 +1,23 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Station } from './api'
-import { clearSession, groupStationsByName, ratePost, resolvePhotoUrl, searchStations, setSession, uploadPost } from './api'
+import {
+  ApiError,
+  changePassword,
+  clearSession,
+  getEmailVerified,
+  getRefreshToken,
+  getToken,
+  groupStationsByName,
+  isLoggedIn,
+  login,
+  logout,
+  ratePost,
+  register,
+  resolvePhotoUrl,
+  searchStations,
+  setSession,
+  uploadPost,
+} from './api'
 
 const stations: Station[] = [
   { id: 56, code: 'G04', line: '松山新店線', name: '大坪林', latitude: 24.9827205, longitude: 121.54134 },
@@ -105,5 +122,231 @@ describe('uploadPost（API 封裝）', () => {
     expect(form.get('caption')).toBe('一張就好')
     expect(form.getAll('photos')).toHaveLength(1)
     expect(form.get('photo')).toBeNull()
+  })
+})
+
+describe('帳號 API（註冊/登入 session）', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    clearSession()
+  })
+
+  it('register 帶 username/email/password', async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      status: 201,
+      json: async () => ({ id: 1, username: 'matthew', email: 'm@example.com', emailVerified: false }),
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const res = await register('matthew', 'm@example.com', 'secret123')
+
+    expect(res.emailVerified).toBe(false)
+    const [path, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(path).toBe('/api/auth/register')
+    expect(JSON.parse(String(init.body))).toEqual({
+      username: 'matthew',
+      email: 'm@example.com',
+      password: 'secret123',
+    })
+  })
+
+  it('login 存 access/refresh token 與驗證旗標', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          token: 'access-1',
+          refreshToken: 'refresh-1',
+          username: 'matthew',
+          email: 'm@example.com',
+          emailVerified: false,
+        }),
+      })),
+    )
+
+    await login('m@example.com', 'secret123')
+
+    expect(getToken()).toBe('access-1')
+    expect(getRefreshToken()).toBe('refresh-1')
+    expect(getEmailVerified()).toBe(false)
+  })
+
+  it('changePassword 帶目前的 refresh token', async () => {
+    setSession('access-1', 'matthew', { refreshToken: 'refresh-1', emailVerified: true })
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ message: 'ok' }),
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await changePassword('oldpass123', 'newpass123')
+
+    const [path, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(path).toBe('/api/auth/change-password')
+    expect(JSON.parse(String(init.body))).toEqual({
+      currentPassword: 'oldpass123',
+      newPassword: 'newpass123',
+      refreshToken: 'refresh-1',
+    })
+  })
+})
+
+describe('access token 過期自動 refresh', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    clearSession()
+  })
+
+  it('401 時 refresh 一次（輪替）並用新 token 重試原請求', async () => {
+    setSession('expired-token', 'matthew', { refreshToken: 'refresh-1', emailVerified: true })
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 401, json: async () => ({ message: 'expired' }) })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          token: 'access-2',
+          refreshToken: 'refresh-2',
+          username: 'matthew',
+          email: 'm@example.com',
+          emailVerified: true,
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ postId: 7, username: 'matthew', score: 8, averageRating: 8, ratingCount: 1 }),
+      })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const res = await ratePost(7, 8)
+
+    expect(res.averageRating).toBe(8)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    const calls = fetchMock.mock.calls as unknown as [string, RequestInit][]
+    expect(calls[1][0]).toBe('/api/auth/refresh')
+    expect(JSON.parse(String(calls[1][1].body))).toEqual({ refreshToken: 'refresh-1' })
+    expect(calls[2][0]).toBe('/api/posts/7/rate')
+    expect((calls[2][1].headers as Record<string, string>)['Authorization']).toBe('Bearer access-2')
+    expect(getToken()).toBe('access-2')
+    expect(getRefreshToken()).toBe('refresh-2')
+  })
+
+  it('並行請求同時 401 只 refresh 一次', async () => {
+    setSession('expired-token', 'matthew', { refreshToken: 'refresh-1', emailVerified: true })
+    let refreshCalls = 0
+    let rateCalls = 0
+    const fetchMock = vi.fn(async (path: string) => {
+      if (path === '/api/auth/refresh') {
+        refreshCalls += 1
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            token: 'access-2',
+            refreshToken: 'refresh-2',
+            username: 'matthew',
+            email: 'm@example.com',
+            emailVerified: true,
+          }),
+        }
+      }
+      rateCalls += 1
+      if (rateCalls <= 2) return { ok: false, status: 401, json: async () => ({ message: 'expired' }) }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ postId: 7, username: 'matthew', score: 8, averageRating: 8, ratingCount: 1 }),
+      }
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const [a, b] = await Promise.all([ratePost(7, 8), ratePost(7, 9)])
+
+    expect(a.averageRating).toBe(8)
+    expect(b.averageRating).toBe(8)
+    expect(refreshCalls).toBe(1)
+  })
+
+  it('refresh 失敗時清 session 並拋原 401 錯誤', async () => {
+    setSession('expired-token', 'matthew', { refreshToken: 'refresh-1', emailVerified: true })
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 401, json: async () => ({ message: 'expired' }) })
+      .mockResolvedValueOnce({ ok: false, status: 401, json: async () => ({ message: 'refresh invalid' }) })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(ratePost(7, 8)).rejects.toMatchObject({ status: 401, message: 'expired' })
+    expect(isLoggedIn()).toBe(false)
+    expect(getRefreshToken()).toBeNull()
+  })
+
+  it('/api/auth/ 端點 401 不觸發 refresh', async () => {
+    setSession('access-1', 'matthew', { refreshToken: 'refresh-1', emailVerified: true })
+    const fetchMock = vi.fn(async () => ({
+      ok: false,
+      status: 401,
+      json: async () => ({ message: 'Invalid username or password' }),
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(login('matthew', 'wrongpass')).rejects.toBeInstanceOf(ApiError)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('403 Email not verified 轉繁中提示', async () => {
+    setSession('access-1', 'matthew', { refreshToken: 'refresh-1', emailVerified: false })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: false,
+        status: 403,
+        json: async () => ({ error: 'Email not verified' }),
+      })),
+    )
+
+    await expect(ratePost(7, 8)).rejects.toMatchObject({
+      status: 403,
+      message: '請先驗證 email 後再使用此功能',
+    })
+  })
+})
+
+describe('logout 撤銷 refresh token', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    clearSession()
+  })
+
+  it('打 POST /api/auth/logout 後清 session', async () => {
+    setSession('access-1', 'matthew', { refreshToken: 'refresh-1', emailVerified: true })
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 204, json: async () => ({}) }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await logout()
+
+    const [path, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(path).toBe('/api/auth/logout')
+    expect(JSON.parse(String(init.body))).toEqual({ refreshToken: 'refresh-1' })
+    expect(isLoggedIn()).toBe(false)
+    expect(getRefreshToken()).toBeNull()
+  })
+
+  it('撤銷失敗也照樣清 session', async () => {
+    setSession('access-1', 'matthew', { refreshToken: 'refresh-1', emailVerified: true })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: false, status: 500, json: async () => ({ message: 'boom' }) })),
+    )
+
+    await logout()
+
+    expect(isLoggedIn()).toBe(false)
+    expect(getRefreshToken()).toBeNull()
   })
 })

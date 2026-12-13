@@ -11,12 +11,18 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 簡單的單機滑動視窗 rate limiter：保護註冊（防大量建帳號）、登入（防密碼猜測）
- * 與上傳（防灌爆儲存空間）。計數只存在記憶體，多實例部署時需改用 Redis 或閘道層限制，
- * 見 README 部署前清單。
+ * 簡單的單機滑動視窗 rate limiter：保護註冊（防大量建帳號）、登入（防密碼猜測）、
+ * 上傳（防灌爆儲存空間）與帳號信件（重寄驗證信 / 忘記密碼，防信箱轟炸）。
+ * 計數只存在記憶體，多實例部署時需改用 Redis 或閘道層限制，見 README 部署前清單。
  */
 @Component
 public class RateLimiter {
+
+    /** 重寄驗證信（與綁定 email 寄信共用）：每帳號每小時上限。 */
+    static final int RESEND_VERIFICATION_PER_HOUR = 3;
+
+    /** 忘記密碼寄信：每 email 每小時上限（超過靜默不寄，回應不變）。 */
+    static final int FORGOT_PASSWORD_PER_HOUR = 3;
 
     private final int registerPerHour;
     private final int loginFailuresPer15Min;
@@ -52,6 +58,18 @@ public class RateLimiter {
     /** 上傳：同一帳號每小時上限。 */
     public boolean tryUpload(String username) {
         return tryAcquire("upload:" + username, uploadPerHour, Duration.ofHours(1));
+    }
+
+    /** 重寄驗證信：同一帳號每小時上限 3 次。回 true 表示允許（並記錄這次）。 */
+    public boolean tryResendVerification(String username) {
+        return tryAcquire("resend-verification:" + username,
+                RESEND_VERIFICATION_PER_HOUR, Duration.ofHours(1));
+    }
+
+    /** 忘記密碼：同一 email（正規化後）每小時上限 3 次。回 true 表示允許寄信（並記錄這次）。 */
+    public boolean tryForgotPassword(String email) {
+        return tryAcquire("forgot-password:" + email,
+                FORGOT_PASSWORD_PER_HOUR, Duration.ofHours(1));
     }
 
     private boolean tryAcquire(String key, int limit, Duration window) {

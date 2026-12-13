@@ -29,6 +29,12 @@ services:
       MINIO_PUBLIC_URL: ${MINIO_PUBLIC_URL:-http://localhost:9000/mrt-photos}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set in .env}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
+      # 帳號信件（選填）：BREVO_API_KEY 與 MAIL_FROM 都設定才強制 email 驗證；
+      # 未設定時註冊 email 可選、自動已驗證（CI 與本機預設走這個模式，不會報錯）。
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost:5173}
+      MAIL_LOG_LINKS: ${MAIL_LOG_LINKS:-false}
     depends_on:
       postgres:
         condition: service_healthy

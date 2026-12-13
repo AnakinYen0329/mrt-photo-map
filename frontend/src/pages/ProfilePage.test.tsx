@@ -76,3 +76,133 @@ describe('ProfilePage 個人頁', () => {
     expect(screen.getByText(/追蹤車站後，這裡會顯示/)).toBeInTheDocument()
   })
 })
+
+describe('ProfilePage 帳號設定', () => {
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+    clearSession()
+  })
+
+  function stubByPath(handlers: Record<string, (init?: RequestInit) => { status: number; body: unknown }>) {
+    const fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
+      const handler = handlers[path]
+      if (!handler) throw new Error(`unexpected ${path}`)
+      const { status, body } = handler(init)
+      return { ok: status < 400, status, json: async () => body }
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+
+  const emptyProfile: Profile = {
+    username: 'matthew',
+    myPosts: [],
+    followedStations: [],
+    followedStationPosts: [],
+  }
+
+  it('顯示 email 與未驗證狀態，可重寄驗證信', async () => {
+    setSession('test-token', 'matthew', { refreshToken: 'refresh-1', emailVerified: false })
+    stubByPath({
+      '/api/me/profile': () => ({ status: 200, body: emptyProfile }),
+      '/api/auth/me': () => ({
+        status: 200,
+        body: {
+          id: 1,
+          username: 'matthew',
+          email: 'm@example.com',
+          emailVerified: false,
+          createdAt: '2026-12-13T00:00:00Z',
+        },
+      }),
+      '/api/auth/resend-verification': () => ({ status: 200, body: { message: 'sent' } }),
+    })
+    render(<ProfilePage onNeedLogin={vi.fn()} />)
+
+    await waitFor(() => expect(screen.getByRole('heading', { name: '帳號設定' })).toBeInTheDocument())
+    expect(screen.getByText('m@example.com')).toBeInTheDocument()
+    expect(screen.getByText('尚未驗證')).toBeInTheDocument()
+    // 原三區不受影響
+    expect(screen.getByRole('heading', { name: '我上傳的貼文' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '重寄驗證信' }))
+    await waitFor(() => expect(screen.getByText(/驗證信已重寄/)).toBeInTheDocument())
+  })
+
+  it('舊帳號無 email 可綁定，成功顯示驗證信提示', async () => {
+    setSession('test-token', 'matthew', { refreshToken: 'refresh-1', emailVerified: false })
+    const fetchMock = stubByPath({
+      '/api/me/profile': () => ({ status: 200, body: emptyProfile }),
+      '/api/auth/me': () => ({
+        status: 200,
+        body: { id: 1, username: 'matthew', email: null, emailVerified: false, createdAt: '2026-12-13T00:00:00Z' },
+      }),
+      '/api/auth/email': () => ({
+        status: 200,
+        body: { id: 1, username: 'matthew', email: 'm@example.com', emailVerified: false },
+      }),
+    })
+    render(<ProfilePage onNeedLogin={vi.fn()} />)
+
+    await waitFor(() => expect(screen.getByText('尚未綁定 email')).toBeInTheDocument())
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'm@example.com' } })
+    fireEvent.click(screen.getByRole('button', { name: '綁定 email' }))
+
+    await waitFor(() => expect(screen.getByText(/驗證信已寄出/)).toBeInTheDocument())
+    expect(screen.getByText('m@example.com')).toBeInTheDocument()
+    const bindCall = (fetchMock.mock.calls as unknown as [string, RequestInit][]).find(
+      ([path]) => path === '/api/auth/email',
+    )!
+    expect(JSON.parse(String(bindCall[1].body))).toEqual({ email: 'm@example.com' })
+  })
+
+  it('改密碼：舊密碼錯顯示錯誤，成功顯示密碼已更新', async () => {
+    setSession('test-token', 'matthew', { refreshToken: 'refresh-1', emailVerified: true })
+    let changeCalls = 0
+    stubByPath({
+      '/api/me/profile': () => ({ status: 200, body: emptyProfile }),
+      '/api/auth/me': () => ({
+        status: 200,
+        body: {
+          id: 1,
+          username: 'matthew',
+          email: 'm@example.com',
+          emailVerified: true,
+          createdAt: '2026-12-13T00:00:00Z',
+        },
+      }),
+      '/api/auth/change-password': () => {
+        changeCalls += 1
+        return changeCalls === 1
+          ? { status: 401, body: { message: 'Current password incorrect' } }
+          : { status: 200, body: { message: 'ok' } }
+      },
+    })
+    render(<ProfilePage onNeedLogin={vi.fn()} />)
+    await waitFor(() => expect(screen.getByText('已驗證')).toBeInTheDocument())
+
+    fireEvent.change(screen.getByLabelText('目前密碼'), { target: { value: 'wrongpass1' } })
+    fireEvent.change(screen.getByLabelText(/新密碼/), { target: { value: 'Newpass123!' } })
+    fireEvent.click(screen.getByRole('button', { name: '更新密碼' }))
+    await waitFor(() => expect(screen.getByText('目前密碼錯誤')).toBeInTheDocument())
+
+    fireEvent.change(screen.getByLabelText('目前密碼'), { target: { value: 'oldpass123' } })
+    fireEvent.click(screen.getByRole('button', { name: '更新密碼' }))
+    await waitFor(() => expect(screen.getByText('密碼已更新')).toBeInTheDocument())
+  })
+
+  it('帳號資料載入失敗不影響原三區', async () => {
+    setSession('test-token', 'matthew', { refreshToken: 'refresh-1', emailVerified: true })
+    stubByPath({
+      '/api/me/profile': () => ({ status: 200, body: emptyProfile }),
+      '/api/auth/me': () => ({ status: 500, body: { message: 'boom' } }),
+    })
+    render(<ProfilePage onNeedLogin={vi.fn()} />)
+
+    await waitFor(() => expect(screen.getByText('帳號資料載入失敗，請稍後再試')).toBeInTheDocument())
+    expect(screen.getByRole('heading', { name: '我上傳的貼文' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '我追蹤的車站' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '追蹤車站的最新照片' })).toBeInTheDocument()
+  })
+})

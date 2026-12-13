@@ -8,6 +8,7 @@ import com.yensf.mrtmap.dto.Dtos.RatingResponse;
 import com.yensf.mrtmap.dto.Dtos.RatingSummary;
 import com.yensf.mrtmap.security.RateLimiter;
 import com.yensf.mrtmap.service.PostService;
+import com.yensf.mrtmap.service.VerifiedUserGuard;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
@@ -16,7 +17,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -29,16 +29,20 @@ import java.util.List;
  * （post_likes 表有 post_id + user_id 唯一約束做第二層保障；第 2 步不提供取消讚）。
  * 評分也是一人一票：再評一次是改分數，不會多算一票。
  * 留言功能已移除（2026-12-11 用戶要求改為評分制）。
+ * 上傳 / 按讚 / 評分需 email 已驗證（舊帳號無 email 放行），未驗證回 403。
  */
 @RestController
 public class PostController {
 
     private final PostService postService;
     private final RateLimiter rateLimiter;
+    private final VerifiedUserGuard verifiedUserGuard;
 
-    public PostController(PostService postService, RateLimiter rateLimiter) {
+    public PostController(PostService postService, RateLimiter rateLimiter,
+                          VerifiedUserGuard verifiedUserGuard) {
         this.postService = postService;
         this.rateLimiter = rateLimiter;
+        this.verifiedUserGuard = verifiedUserGuard;
     }
 
     /**
@@ -52,6 +56,7 @@ public class PostController {
                                    @RequestParam(required = false) String caption,
                                    @RequestParam(value = "photos", required = false) List<MultipartFile> photos,
                                    @RequestParam(value = "photo", required = false) MultipartFile photo) {
+        verifiedUserGuard.requireVerified(authentication.getName());
         if (!rateLimiter.tryUpload(authentication.getName())) {
             throw new org.springframework.web.server.ResponseStatusException(
                     HttpStatus.TOO_MANY_REQUESTS, "Too many uploads, try again later");
@@ -83,6 +88,7 @@ public class PostController {
 
     @PostMapping("/api/posts/{id}/like")
     public LikeResponse likePost(Authentication authentication, @PathVariable long id) {
+        verifiedUserGuard.requireVerified(authentication.getName());
         return postService.likePost(authentication.getName(), id);
     }
 
@@ -90,6 +96,7 @@ public class PostController {
     @PostMapping("/api/posts/{id}/rate")
     public RatingResponse ratePost(Authentication authentication, @PathVariable long id,
                                    @Valid @RequestBody RateRequest request) {
+        verifiedUserGuard.requireVerified(authentication.getName());
         return postService.ratePost(authentication.getName(), id, request.score());
     }
 
