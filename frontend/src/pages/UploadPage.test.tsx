@@ -64,3 +64,28 @@ describe('UploadPage 上傳後顯示上傳者', () => {
     expect(onUploaded).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('UploadPage 選照片入口', () => {
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+    clearSession()
+  })
+
+  it('相簿入口不帶 capture（開相簿），拍照入口才帶 capture', async () => {
+    setSession('test-token', 'matthew')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: true, status: 200, json: async () => [] })),
+    )
+    const { container } = render(<UploadPage onNeedLogin={vi.fn()} onUploaded={vi.fn()} />)
+    expect(screen.getByRole('button', { name: /從相簿選/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /拍照/ })).toBeInTheDocument()
+    const inputs = [...container.querySelectorAll('input[type="file"]')] as HTMLInputElement[]
+    expect(inputs).toHaveLength(2)
+    // 第一個是相簿：不能有 capture，否則手機只開相機
+    expect(inputs[0].hasAttribute('capture')).toBe(false)
+    expect(inputs[0].accept).toContain('image/jpeg')
+    expect(inputs[1].getAttribute('capture')).toBe('environment')
+  })
+})

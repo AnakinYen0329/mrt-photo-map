@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Post, Station } from '../api'
 import { ApiError, isLoggedIn, listStations, uploadPost } from '../api'
 import PostCard from '../components/PostCard'
@@ -25,6 +25,8 @@ export default function UploadPage({ onNeedLogin, onUploaded }: Props) {
   const [error, setError] = useState('')
   const [done, setDone] = useState('')
   const [uploadedPost, setUploadedPost] = useState<Post | null>(null)
+  const albumInputRef = useRef<HTMLInputElement>(null)
+  const cameraInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     listStations()
@@ -104,16 +106,49 @@ export default function UploadPage({ onNeedLogin, onUploaded }: Props) {
           ))}
         </select>
       </label>
-      <label>
-        照片（1-2 張，JPG / PNG / WebP，單張上限 10MB）
+      <div className="photo-picker">
+        <span className="field-label">照片（1-2 張，JPG / PNG / WebP，單張上限 10MB）</span>
+        {/* 相簿：不帶 capture，手機會開相簿選圖；拍照：capture 強制後鏡頭。分開兩個入口。 */}
         <input
+          ref={albumInputRef}
+          className="visually-hidden"
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          multiple
+          aria-label="從相簿選照片"
+          onChange={(e) => {
+            handleFiles(e.target.files)
+            e.target.value = ''
+          }}
+        />
+        <input
+          ref={cameraInputRef}
+          className="visually-hidden"
           type="file"
           accept="image/jpeg,image/png,image/webp"
           capture="environment"
-          multiple
-          onChange={(e) => handleFiles(e.target.files)}
+          aria-label="拍照上傳"
+          onChange={(e) => {
+            handleFiles(e.target.files)
+            e.target.value = ''
+          }}
         />
-      </label>
+        <div className="photo-picker-buttons">
+          <button type="button" className="picker-button primary" onClick={() => albumInputRef.current?.click()}>
+            🖼 從相簿選
+          </button>
+          <button type="button" className="picker-button" onClick={() => cameraInputRef.current?.click()}>
+            📷 拍照
+          </button>
+        </div>
+      </div>
+      {files.length > 0 && (
+        <div className="photo-previews">
+          {files.map((f) => (
+            <img key={f.name} src={URL.createObjectURL(f)} alt={f.name} />
+          ))}
+        </div>
+      )}
       {files.length > 0 && (
         <ul className="file-list">
           {files.map((f) => (
@@ -134,7 +169,7 @@ export default function UploadPage({ onNeedLogin, onUploaded }: Props) {
         />
       </label>
       <p className="page-hint">一篇貼文可帶 1-2 張；每人每站最多 2 張照片，超過後端會擋下。貼文會顯示你的帳號，讓大家知道是誰上傳的。</p>
-      <button type="submit" disabled={busy}>
+      <button type="submit" className="submit-button" disabled={busy}>
         {busy ? '上傳中…' : '上傳'}
       </button>
       {error && <p className="error">{error}</p>}

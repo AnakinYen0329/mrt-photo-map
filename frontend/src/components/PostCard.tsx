@@ -59,61 +59,71 @@ export default function PostCard({ post, onChanged, onNeedLogin }: Props) {
   const current = photos[index]
   const img = resolvePhotoUrl(current.thumbnailUrl ?? current.photoUrl)
 
+  const timeLabel = new Date(post.createdAt).toLocaleString('zh-TW', {
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+
   return (
     <article className="post-card">
-      {img ? (
-        <a href={resolvePhotoUrl(current.photoUrl)} target="_blank" rel="noreferrer">
-          <img src={img} alt={post.caption ?? post.stationName} loading="lazy" />
-        </a>
-      ) : (
-        <div className="post-no-photo">照片無法顯示</div>
-      )}
-      {photos.length > 1 && (
-        <div className="photo-switcher">
-          <button
-            type="button"
-            aria-label="上一張照片"
-            onClick={() => setPhotoIndex((index - 1 + photos.length) % photos.length)}
-          >
-            ‹
-          </button>
-          <span>
-            {index + 1} / {photos.length}
-          </span>
-          <button
-            type="button"
-            aria-label="下一張照片"
-            onClick={() => setPhotoIndex((index + 1) % photos.length)}
-          >
-            ›
-          </button>
-        </div>
-      )}
-      <div className="post-body">
-        <div className="post-author">
-          <span className="post-author-avatar" aria-hidden="true">
-            {post.username.charAt(0).toUpperCase()}
-          </span>
-          <span>
+      <span className="post-author-avatar" aria-hidden="true">
+        {post.username.charAt(0).toUpperCase()}
+      </span>
+      <div className="post-main">
+        <div className="post-head">
+          <span className="post-author-line">
             由 <strong>{post.username}</strong> 上傳
             {getUsername() === post.username && <span className="post-author-mine">你上傳的</span>}
           </span>
+          <span className="post-handle">@{post.username}</span>
+          <span className="post-time">· {timeLabel}</span>
         </div>
-        <div className="post-meta">
-          <strong>{post.stationName}</strong>
-          <span className="post-time"> · {new Date(post.createdAt).toLocaleString('zh-TW')}</span>
-        </div>
+        <p className="post-station">
+          <span className="station-tag">📍 {post.stationName}站</span>
+        </p>
         {post.caption && <p className="post-caption">{post.caption}</p>}
+        {img ? (
+          <a className="post-photo" href={resolvePhotoUrl(current.photoUrl)} target="_blank" rel="noreferrer">
+            <img src={img} alt={post.caption ?? post.stationName} loading="lazy" />
+          </a>
+        ) : (
+          <div className="post-no-photo">照片無法顯示</div>
+        )}
+        {photos.length > 1 && (
+          <div className="photo-switcher">
+            <button
+              type="button"
+              aria-label="上一張照片"
+              onClick={() => setPhotoIndex((index - 1 + photos.length) % photos.length)}
+            >
+              ‹
+            </button>
+            <span>
+              {index + 1} / {photos.length}
+            </span>
+            <button
+              type="button"
+              aria-label="下一張照片"
+              onClick={() => setPhotoIndex((index + 1) % photos.length)}
+            >
+              ›
+            </button>
+          </div>
+        )}
         <div className="post-stats">
-          <span>★ {post.averageRating === null ? '尚未評分' : `${post.averageRating.toFixed(1)} 分`}</span>
+          <span className="stat-rating">
+            ★ {post.averageRating === null ? '尚未評分' : `${post.averageRating.toFixed(1)} 分`}
+          </span>
           <span>（{post.ratingCount} 人評分）</span>
-          <span> · ♥ {post.likeCount}</span>
+          <span className="stat-likes">♥ {post.likeCount}</span>
         </div>
         <div className="post-actions">
-          <button type="button" onClick={handleLike} disabled={busy}>
-            ♥ 按讚
+          <button type="button" className="like-button" onClick={handleLike} disabled={busy} aria-label="按讚">
+            <span aria-hidden="true">♥</span> 按讚
           </button>
-          <span className="rate-label">評分：</span>
+          <span className="rate-label">評分</span>
           <span className="rate-buttons">
             {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
               <button
