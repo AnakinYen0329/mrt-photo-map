@@ -29,7 +29,7 @@ cd frontend
 npm install
 npm run dev                          # http://localhost:5173
 npm run build                        # 產出 dist/（已驗證通過）
-npm test                             # Vitest 前端測試 26 個（API 封裝＋評分/追蹤元件＋註冊/登入頁＋個人頁）
+npm test                             # Vitest 前端測試 49 個（API 封裝＋refresh 自動續期＋評分/追蹤元件＋註冊/登入/驗證/忘記密碼頁＋個人頁帳號設定）
 ```
 
 正式部署時把 `dist/` 靜態檔案與後端放同一域名下即可（相對路徑 `/api`、
