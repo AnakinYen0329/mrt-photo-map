@@ -1,11 +1,14 @@
 # 🚇 捷運拍照地圖 MRT Photo Map
 
-台北捷運照片地圖，小型 Twitter：在台北捷運每一站用手機拍一張照片上傳，大家在地圖上看各站的照片、按讚、評 1–10 分，一起推廣台北捷運。
+**正式網站：https://mrt-photo-map.vercel.app**（免費方案部署，後端閒置會休眠，首次開啟約需等 1 分鐘喚醒）
 
-- 車站：**132 筆資料、119 個實體車站**（台北捷運 118 筆／109 實體站 ＋ 環狀線第一階段 14 站）
-- 後端：Java 21 / Spring Boot 3.5.16 / Spring Security + JWT / Spring Data JPA / PostgreSQL / Redis / MinIO
-- 前端：React 19 + TypeScript + Vite + Leaflet（手機優先）
-- 測試：後端 48 個、前端 26 個，皆已實測通過（2026-12-12）
+台北捷運拍照地圖——作者的 Java 後端作品集主打作品。使用者註冊登入後，在台北捷運 119 個實體車站各上傳一張手機照片，大家在地圖與動態牆上看各站照片、按讚、評 1–10 分，一起推廣台北捷運。
+
+- 車站：**132 筆資料、119 個實體車站**（台北捷運官方 118 筆／109 實體站 ＋ 環狀線第一階段 14 站，座標皆取自官方資料，未編造）
+- 後端：Java 21 / Spring Boot 3.5.16 / Spring Security + JWT / Spring Data JPA / PostgreSQL / Redis / S3 相容物件儲存（正式環境 Cloudflare R2）
+- 前端：React 19 + TypeScript + Vite + Leaflet，X（Twitter）風格、手機優先
+- 測試：後端 51 個、前端 28 個；GitHub Actions 三個 job（後端、前端、Docker Compose 整合）驗證
+- 部署：Vercel（前端）+ Render（後端）+ Neon（PostgreSQL）+ Upstash（Redis）+ Cloudflare R2（照片），全免費方案
 
 ## 網站畫面範例
 
@@ -37,11 +40,12 @@
 - **動態牆**：最新貼文在前、分頁載入；每篇卡片明顯顯示上傳者帳號（「由 ○○○ 上傳」，自己的貼文另標「你上傳的」），也顯示平均分、評分人數、按讚數，既有 2 張照片的舊貼文可左右切換。地圖點車站的照片卡片同樣顯示上傳者；API 只回公開帳號，不回密碼或 email。
 - **照片評分 1–10 分**（沒有留言）：一人一票，再評是改分數，不會重複計票。
 - **按讚**：冪等操作，重複按讚不重複計數。
-- **上傳照片**：登入後選車站，一次上傳 1 張，手機可開後鏡頭直接拍。只收 JPG / PNG / WebP，單檔上限 10MB；每人每站最多 1 張。上傳後自動壓縮（最長邊 1920px）並產生 400px 縮圖；上傳成功會直接顯示自己剛上傳的貼文與上傳者帳號，再按鈕前往動態牆。
+- **上傳照片**：登入後選車站（有搜尋欄位，可搜站名、路線、代碼快速選站），一次上傳 1 張；手機可從相簿選照片或開後鏡頭直接拍。只收 JPG / PNG / WebP，單檔上限 10MB；每人每站最多 1 張。上傳後自動依 EXIF Orientation 轉正方向（直式照片不會變橫式）、壓縮（最長邊 1920px）並產生 400px 縮圖；上傳成功會直接顯示自己剛上傳的貼文與上傳者帳號，再按鈕前往動態牆。
 - **註冊／登入**：先註冊帳號（帳號＋密碼，密碼至少 8 個字元，帳號重複回 409），再登入取得 JWT（效期 24 小時，存於瀏覽器 localStorage），密碼以 BCrypt 雜湊儲存。沒登入只能看地圖與動態牆，不能上傳照片、按讚、評分、追蹤車站或看個人頁（前端會導向登入／註冊頁，後端回 401）。
 - **追蹤車站**：登入後在地圖點車站可追蹤／取消追蹤，狀態與帳號綁定存資料庫，重新登入仍保留；重複追蹤不產生重複紀錄（冪等），轉乘站同名多筆 entry 視為同一實體站。沒登入不能追蹤（後端回 401）。
 - **個人頁**：登入後分三區顯示——我上傳的貼文（只顯示自己的）、我追蹤的車站（可直接取消追蹤）、追蹤車站的最新照片（最多 20 篇）；沒有貼文或沒追蹤車站時顯示空狀態說明。
-- **快取與儲存降級**：Redis 快取車站、動態牆、讚數與評分統計，Redis 掛掉自動降級查資料庫；照片存 MinIO（S3 相容），寫不進去自動退回本機 `uploads/`。
+- **快取與儲存降級**：Redis 快取車站、動態牆、讚數與評分統計，Redis 掛掉自動降級查資料庫；照片存 S3 相容物件儲存（正式環境 Cloudflare R2，本機 Docker 用 MinIO 相容 Silo），寫不進去自動退回本機 `uploads/`。
+- **介面**：X（Twitter）風格——黑白主色、時間軸貼文、圓形頭像、手機底部導覽列；動態牆、地圖、上傳、個人頁四個分頁。
 
 ## 技術架構
 
@@ -52,8 +56,8 @@
 │  Leaflet 地圖（手機優先）    │ /api │  Spring Security + JWT               │
 └─────────────────────────────┘      └──────┬──────────┬──────────┬─────────┘
                                             │          │          │
-                                     PostgreSQL      Redis      MinIO 相容
-                                     （車站/貼文/    （快取，    （Silo，照片，
+                                     PostgreSQL      Redis      S3 相容儲存
+                                     （車站/貼文/    （快取，    （R2/Silo，照片，
                                       評分/按讚）     掛掉降級）   失敗退回本機）
 ```
 
@@ -62,11 +66,23 @@
 | 後端 | Java 21、Spring Boot 3.5.16、Spring Web、Spring Security + JWT（JJWT）、Spring Data JPA、Bean Validation、Maven |
 | 資料庫 | PostgreSQL 16（正式）；測試用 H2 in-memory |
 | 快取 | Redis 7（TTL 300 秒，全部操作 try/catch 降級） |
-| 照片儲存 | MinIO 相容物件儲存（S3 API，bucket `mrt-photos`）；Docker Compose 使用 Silo 映像（官方 MinIO 映像已從 Docker Hub 移除）；失敗退回本機 `uploads/` |
+| 照片儲存 | S3 相容物件儲存：正式環境 Cloudflare R2（bucket `mrt-photo-map`，公開讀取）；本機 Docker Compose 使用 MinIO 相容 Silo 映像（官方 MinIO 映像已從 Docker Hub 移除）；失敗退回本機 `uploads/` |
 | 前端 | React 19、TypeScript、Vite 8、react-leaflet 5 + Leaflet 1.9、Vitest |
-| 部署／CI | Docker Compose（app + PostgreSQL + Redis + MinIO 相容儲存，含 healthcheck）；GitHub Actions |
+| 部署／CI | 正式環境 Vercel + Render + Neon + Upstash + Cloudflare R2（全免費方案）；本機 Docker Compose（app + PostgreSQL + Redis + MinIO 相容儲存，含 healthcheck）；GitHub Actions |
 
-## 如何啟動
+## 正式部署（免費方案）
+
+| 層 | 平台 | 說明 |
+| --- | --- | --- |
+| 前端 | Vercel（Hobby） | https://mrt-photo-map.vercel.app ，push 到 `main` 自動部署 |
+| 後端 | Render（Free，Docker） | https://mrt-photo-map.onrender.com ，閒置 15 分鐘休眠、喚醒約 1 分鐘 |
+| 資料庫 | Neon（Free） | PostgreSQL，連線字串以環境變數注入 |
+| 快取 | Upstash（Free） | Redis（TLS），掛掉自動降級查資料庫 |
+| 照片 | Cloudflare R2（Free） | bucket `mrt-photo-map`，S3 API 寫入、r2.dev 公開讀取 |
+
+所有密碼與金鑰只放在各平台後台的環境變數，不進 repo、不寫進 README。CORS 只允許正式前端網域。
+
+## 如何啟動（本機）
 
 ### 方式一：Docker Compose（一鍵啟動後端全套）
 
@@ -148,9 +164,9 @@ curl -X POST localhost:8083/api/auth/login \
 curl -X POST localhost:8083/api/posts \
   -H "Authorization: Bearer $TOKEN" \
   -F stationId=1 -F caption="動物園站的日落" \
-  -F photos=@taipei101.jpg -F photos=@sunset.jpg
+  -F photos=@taipei101.jpg
 # 回應 201：{"id":1,"username":"matthew","stationId":1,"stationName":"動物園",
-#  "caption":"動物園站的日落","photos":[{"photoUrl":"...","thumbnailUrl":"..."}, ...],
+#  "caption":"動物園站的日落","photos":[{"photoUrl":"...","thumbnailUrl":"..."}],
 #  "likeCount":0,"averageRating":null,"ratingCount":0,"createdAt":"..."}
 
 # 評分（再評一次是改分數）
@@ -160,26 +176,26 @@ curl -X POST localhost:8083/api/posts/1/rate \
 # 回應 200：{"postId":1,"username":"matthew","score":8,"averageRating":8.0,"ratingCount":1}
 ```
 
-上傳規則細節：只收 JPG / PNG / WebP（其他格式回 400）；單檔上限 10MB（超過回 400），整個請求上限 21MB；一篇 1 張、每人每站最多 1 張（超過回 400）；任一張不合格整篇擋下；車站不存在回 404。舊版單張欄位 `photo` 仍相容。WebP 因標準 ImageIO 讀不到，跳過壓縮與縮圖，仍可正常上傳。
+上傳規則細節：只收 JPG / PNG / WebP（其他格式回 400）；單檔上限 10MB（超過回 400）；一篇 1 張、每人每站最多 1 張（超過回 400）；任一張不合格整篇擋下；車站不存在回 404。舊版單張欄位 `photo` 仍相容。WebP 因標準 ImageIO 讀不到，跳過壓縮與縮圖，仍可正常上傳。
 
 ## 測試
 
 ```bash
-mvn test               # 後端 48 個測試（H2 + 本機儲存，不需要 PostgreSQL/Redis/MinIO）
-cd frontend && npm test   # 前端 26 個測試（Vitest + Testing Library）
+mvn test               # 後端 51 個測試（H2 + 本機儲存，不需要 PostgreSQL/Redis/MinIO）
+cd frontend && npm test   # 前端 28 個測試（Vitest + Testing Library）
 cd frontend && npm run build
 ```
 
-測試涵蓋：車站查詢與環狀線、註冊登入流程、重複註冊 409、密碼錯誤 401、未登入上傳／評分 401、上傳格式與大小檢查、每站每人上限、動態牆排序、重複按讚不重複計數、評分平均與一人一票改分、分數超出範圍 400、留言端點已移除、Redis 掛掉降級、MinIO 失敗退回本機、每人每站最多 1 張、貼文回應顯示上傳者帳號且不含密碼、前端搜尋、評分元件、上傳者顯示與註冊／登入頁（註冊成功、帳號重複 409、登入存 JWT、帳密錯誤 401、密碼太短擋下）、追蹤車站（未登入 401、冪等、重新登入保留、轉乘站同名去重、取消追蹤、車站不存在 404）、個人頁（只顯示自己的貼文、追蹤車站最新照片、空狀態）與前端追蹤按鈕／個人頁元件。
+測試涵蓋：EXIF Orientation 轉正（直式 JPG/PNG 上傳後存檔為直式）、車站查詢與環狀線、註冊登入流程、重複註冊 409、密碼錯誤 401、未登入上傳／評分 401、上傳格式與大小檢查、每站每人上限、動態牆排序、重複按讚不重複計數、評分平均與一人一票改分、分數超出範圍 400、留言端點已移除、Redis 掛掉降級、MinIO 失敗退回本機、每人每站最多 1 張、貼文回應顯示上傳者帳號且不含密碼、前端搜尋、評分元件、上傳者顯示與註冊／登入頁（註冊成功、帳號重複 409、登入存 JWT、帳密錯誤 401、密碼太短擋下）、追蹤車站（未登入 401、冪等、重新登入保留、轉乘站同名去重、取消追蹤、車站不存在 404）、個人頁（只顯示自己的貼文、追蹤車站最新照片、空狀態）與前端追蹤按鈕／個人頁元件。
 
 ### CI（GitHub Actions）
 
-push 到 `main`、Pull Request 或手動觸發時，`.github/workflows/ci.yml` 執行三個 job，最新一次三個 job 全部通過（2026-12-12）：
+push 到 `main`、Pull Request 或手動觸發時，`.github/workflows/ci.yml` 執行三個 job，三個 job 全部通過（2026-12-13）：
 
 | Job | 內容 | 結果 |
 | --- | --- | --- |
-| `backend-tests` | Java 21，`mvn -B test`，後端 48 個測試 | ✅ 通過（本機實測；Spring Boot 3.5.16 新版依賴待下次 push 由 CI 驗證） |
-| `frontend-tests` | Node 22，`npm ci`、`npm test`（前端 26 個測試）、`npm run build` | ✅ 通過（本機實測；CI 待下次 push 驗證） |
+| `backend-tests` | Java 21，`mvn -B test`，後端 51 個測試 | ✅ 通過 |
+| `frontend-tests` | Node 22，`npm ci`、`npm test`（前端 28 個測試）、`npm run build` | ✅ 通過 |
 | `docker-integration` | `docker compose up --build` 起 app + PostgreSQL + Redis + MinIO 相容儲存（Silo），驗證車站查詢 132 筆、註冊登入、照片上傳存入物件儲存並讀回、評分 | ✅ 通過 |
 
 Docker 真實連線（PostgreSQL / Redis / MinIO 相容儲存）已由 `docker-integration` job 實跑驗證，不是只靠本機單元測試推測。
@@ -197,7 +213,7 @@ Docker 真實連線（PostgreSQL / Redis / MinIO 相容儲存）已由 `docker-i
 - **Secret 沒有預設值**：資料庫密碼、MinIO key、`JWT_SECRET` 必須用環境變數提供，缺了直接啟動失敗；`JWT_SECRET` 至少 32 bytes（`openssl rand -base64 48` 產生）。`.env.example` 只有佔位字串，docker compose 在變數未設定時直接報錯。repo 內沒有真實憑證（CI 用的是公開的測試值，正式環境不可沿用）。
 - **認證授權**：密碼 BCrypt 雜湊；JWT 效期 24 小時；公開端點只有查詢類 GET 與註冊/登入，上傳、按讚、評分、追蹤、個人頁都需登入；個人頁/追蹤只用登入者身分查詢，沒有可竄改的 user id 參數（無 IDOR）。登入失敗回統一訊息，不洩漏帳號是否存在；帳號本身是公開顯示名稱，重複註冊回 409。
 - **Rate limit**：註冊每 IP 每小時 30 次、登入失敗同 IP＋帳號 15 分鐘 10 次鎖定、上傳每帳號每小時 60 次（可用環境變數調整）。
-- **上傳檢查**：格式以檔案內容 magic bytes 判定並實際解碼驗證，不信任副檔名/Content-Type；單檔 10MB、像素上限防解壓縮炸彈；存檔前重新編碼去除 EXIF（含 GPS 定位），WebP 移除 EXIF/XMP chunk；檔名由伺服器產生 UUID；caption 上限 500 字；動態牆分頁 size 上限 50。
+- **上傳檢查**：格式以檔案內容 magic bytes 判定並實際解碼驗證，不信任副檔名/Content-Type；單檔 10MB、像素上限防解壓縮炸彈；存檔前先依 EXIF Orientation 轉正照片方向（手機直式照片不會變橫式），再重新編碼去除 EXIF（含 GPS 定位），WebP 移除 EXIF/XMP chunk；檔名由伺服器產生 UUID；caption 上限 500 字；動態牆分頁 size 上限 50。
 - **Web 安全**：CORS 白名單（`CORS_ALLOWED_ORIGINS`，不要用 `*`）；CSP、`X-Content-Type-Options: nosniff`、Referrer-Policy、Permissions-Policy 標頭；錯誤回應不洩漏 stack trace 與內部訊息；JPA 參數化查詢（無字串拼接 SQL）；前端不用 `dangerouslySetInnerHTML`。
 - **Docker**：app 以非 root 使用者執行、唯讀檔案系統、drop capabilities；PostgreSQL/Redis/MinIO 的 port 只綁 `127.0.0.1`，不對外公開。
 
@@ -233,7 +249,7 @@ mrt-photo-map/
 │   ├── cache/        # Redis 快取（降級查資料庫）
 │   └── storage/      # MinIO / 本機照片儲存
 ├── src/main/resources/   # application.properties、data.sql（132 筆車站）
-├── src/test/             # 後端 48 個測試
+├── src/test/             # 後端 51 個測試
 ├── frontend/             # React + TypeScript + Leaflet（見 frontend/README.md）
 ├── docs/images/
 │   ├── screens/          # README 網站畫面範例（地圖／動態牆／上傳／註冊登入示意圖）

@@ -31,6 +31,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import javax.imageio.ImageIO;
 import java.awt.Graphics2D;
+import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -44,6 +45,8 @@ import java.util.Set;
  * 安全檢查（部署前強化）：格式以檔案內容 magic bytes 判定，不信任副檔名/Content-Type，
  * JPG/PNG 必須能實際解碼且像素數有上限（防假圖片與解壓縮炸彈）；存檔前重新編碼，
  * 去除 EXIF（含 GPS 定位）等 metadata，WebP 則移除 EXIF/XMP chunk。
+ * 移除 EXIF 前先套用 EXIF Orientation（手機直式照片像素常為橫式、靠此標記轉正），
+ * 否則直式照片重新編碼後會變橫式。
  * 手機大圖上傳後會壓縮（最長邊超過 1920px 才縮小）並產生 400px 寬縮圖供動態牆使用。
  * 第 3 步：照片預設存 MinIO（S3 兼容），MinIO 寫入失敗時退回本機 uploads/；
  * 讚數、評分統計與動態牆分頁快取在 Redis，Redis 壞了直接查資料庫。
@@ -185,6 +188,11 @@ public class PostService {
                     "Photo content does not match its content type");
         }
         BufferedImage image = format.equals("webp") ? null : decodeChecked(bytes);
+        if (image != null) {
+            // 先依 EXIF Orientation 轉正像素，之後重新編碼移除 EXIF 才不會把直式照片變橫式。
+            // WebP 不經 ImageIO 解碼、無法旋轉像素，僅移除 EXIF chunk（手機 WebP 罕見帶 orientation）。
+            image = applyOrientation(image, readExifOrientation(bytes, format));
+        }
         return new ValidatedPhoto(bytes, format, contentType, image);
     }
 
@@ -260,8 +268,9 @@ public class PostService {
         } else {
             try {
                 BufferedImage image = photo.image();
-                BufferedImage main = image.getWidth() > MAX_PHOTO_WIDTH
-                        ? resize(image, MAX_PHOTO_WIDTH) : image;
+                // 以最長邊為準縮小（轉正後直式照片高>寬，只看寬度會漏縮）。
+                BufferedImage main = Math.max(image.getWidth(), image.getHeight()) > MAX_PHOTO_WIDTH
+                        ? resizeToLongestEdge(image, MAX_PHOTO_WIDTH) : image;
                 mainBytes = writeImage(main, photo.format());
                 thumbBytes = writeImage(resize(image, THUMBNAIL_WIDTH), photo.format());
             } catch (IOException e) {
@@ -490,6 +499,170 @@ public class PostService {
             throw new IOException("No ImageIO writer for format " + format);
         }
         return out.toByteArray();
+    }
+
+    /**
+     * 讀 EXIF Orientation（1-8），讀不到或格式異常回 1（不轉）。
+     * JPG：APP1 "Exif\0\0" 後的 TIFF；PNG：eXIf chunk 內容即 TIFF。
+     * 只解析 IFD0 的 Orientation tag（0x0112），不引入額外函式庫。
+     */
+    static int readExifOrientation(byte[] bytes, String format) {
+        try {
+            byte[] tiff = switch (format) {
+                case "jpg" -> jpegExifTiff(bytes);
+                case "png" -> pngExifTiff(bytes);
+                default -> null;
+            };
+            return tiff == null ? 1 : orientationFromTiff(tiff);
+        } catch (Exception e) {
+            return 1;
+        }
+    }
+
+    private static byte[] jpegExifTiff(byte[] bytes) {
+        int offset = 2; // 跳過 SOI (FF D8)
+        while (offset + 4 <= bytes.length) {
+            if ((bytes[offset] & 0xFF) != 0xFF) {
+                return null;
+            }
+            int marker = bytes[offset + 1] & 0xFF;
+            if (marker == 0xDA || marker == 0xD9) {
+                return null; // SOS / EOI 之後不再有 metadata
+            }
+            int length = ((bytes[offset + 2] & 0xFF) << 8) | (bytes[offset + 3] & 0xFF);
+            if (length < 2 || offset + 2 + length > bytes.length) {
+                return null;
+            }
+            if (marker == 0xE1 && length >= 8
+                    && bytes[offset + 4] == 'E' && bytes[offset + 5] == 'x'
+                    && bytes[offset + 6] == 'i' && bytes[offset + 7] == 'f'
+                    && bytes[offset + 8] == 0 && bytes[offset + 9] == 0) {
+                return java.util.Arrays.copyOfRange(bytes, offset + 10, offset + 2 + length);
+            }
+            offset += 2 + length;
+        }
+        return null;
+    }
+
+    private static byte[] pngExifTiff(byte[] bytes) {
+        int offset = 8; // 跳過 PNG signature
+        while (offset + 8 <= bytes.length) {
+            long chunkLength = ((bytes[offset] & 0xFFL) << 24) | ((bytes[offset + 1] & 0xFFL) << 16)
+                    | ((bytes[offset + 2] & 0xFFL) << 8) | (bytes[offset + 3] & 0xFFL);
+            String type = new String(bytes, offset + 4, 4, java.nio.charset.StandardCharsets.US_ASCII);
+            if (chunkLength < 0 || offset + 8 + chunkLength > bytes.length) {
+                return null;
+            }
+            if (type.equals("eXIf")) {
+                return java.util.Arrays.copyOfRange(bytes, offset + 8, (int) (offset + 8 + chunkLength));
+            }
+            if (type.equals("IEND")) {
+                return null;
+            }
+            offset += 8 + chunkLength + 4; // data + CRC
+        }
+        return null;
+    }
+
+    private static int orientationFromTiff(byte[] tiff) {
+        if (tiff.length < 8) {
+            return 1;
+        }
+        boolean littleEndian;
+        if (tiff[0] == 'I' && tiff[1] == 'I') {
+            littleEndian = true;
+        } else if (tiff[0] == 'M' && tiff[1] == 'M') {
+            littleEndian = false;
+        } else {
+            return 1;
+        }
+        if (u16(tiff, 2, littleEndian) != 42) {
+            return 1;
+        }
+        long ifdOffset = u32(tiff, 4, littleEndian);
+        if (ifdOffset + 2 > tiff.length) {
+            return 1;
+        }
+        int entries = u16(tiff, (int) ifdOffset, littleEndian);
+        for (int i = 0; i < entries; i++) {
+            int entry = (int) ifdOffset + 2 + i * 12;
+            if (entry + 12 > tiff.length) {
+                return 1;
+            }
+            int tag = u16(tiff, entry, littleEndian);
+            int type = u16(tiff, entry + 2, littleEndian);
+            long count = u32(tiff, entry + 4, littleEndian);
+            if (tag == 0x0112 && type == 3 && count >= 1) { // Orientation, SHORT
+                int value = u16(tiff, entry + 8, littleEndian);
+                return value >= 1 && value <= 8 ? value : 1;
+            }
+        }
+        return 1;
+    }
+
+    private static int u16(byte[] b, int offset, boolean littleEndian) {
+        return littleEndian
+                ? (b[offset] & 0xFF) | ((b[offset + 1] & 0xFF) << 8)
+                : ((b[offset] & 0xFF) << 8) | (b[offset + 1] & 0xFF);
+    }
+
+    private static long u32(byte[] b, int offset, boolean littleEndian) {
+        return littleEndian
+                ? (b[offset] & 0xFFL) | ((b[offset + 1] & 0xFFL) << 8)
+                        | ((b[offset + 2] & 0xFFL) << 16) | ((b[offset + 3] & 0xFFL) << 24)
+                : ((b[offset] & 0xFFL) << 24) | ((b[offset + 1] & 0xFFL) << 16)
+                        | ((b[offset + 2] & 0xFFL) << 8) | (b[offset + 3] & 0xFFL);
+    }
+
+    /**
+     * 依 EXIF Orientation 1-8 旋轉/翻轉像素。5-8 寬高互換
+     * （例如手機直拍常見 Orientation=6：像素橫式、順時針轉 90 度後變直式）。
+     */
+    static BufferedImage applyOrientation(BufferedImage image, int orientation) {
+        if (orientation <= 1 || orientation > 8) {
+            return image;
+        }
+        int w = image.getWidth();
+        int h = image.getHeight();
+        boolean swap = orientation >= 5;
+        AffineTransform transform = switch (orientation) {
+            case 2 -> new AffineTransform(-1, 0, 0, 1, w, 0);       // 水平翻轉
+            case 3 -> new AffineTransform(-1, 0, 0, -1, w, h);      // 轉 180 度
+            case 4 -> new AffineTransform(1, 0, 0, -1, 0, h);       // 垂直翻轉
+            case 5 -> new AffineTransform(0, 1, 1, 0, 0, 0);        // 轉置
+            case 6 -> new AffineTransform(0, 1, -1, 0, h, 0);       // 順時針 90 度
+            case 7 -> new AffineTransform(0, -1, -1, 0, h, w);      // 反轉置
+            case 8 -> new AffineTransform(0, -1, 1, 0, 0, w);       // 逆時針 90 度
+            default -> new AffineTransform();
+        };
+        BufferedImage result = new BufferedImage(swap ? h : w, swap ? w : h,
+                image.getColorModel().hasAlpha() ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = result.createGraphics();
+        try {
+            g.drawImage(image, transform, null);
+        } finally {
+            g.dispose();
+        }
+        return result;
+    }
+
+    private static BufferedImage resizeToLongestEdge(BufferedImage original, int maxEdge) {
+        int longest = Math.max(original.getWidth(), original.getHeight());
+        if (longest <= maxEdge) {
+            return original;
+        }
+        double scale = (double) maxEdge / longest;
+        int targetWidth = Math.max(1, (int) Math.round(original.getWidth() * scale));
+        int targetHeight = Math.max(1, (int) Math.round(original.getHeight() * scale));
+        BufferedImage resized = new BufferedImage(targetWidth, targetHeight,
+                original.getColorModel().hasAlpha() ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = resized.createGraphics();
+        try {
+            g.drawImage(original, 0, 0, targetWidth, targetHeight, null);
+        } finally {
+            g.dispose();
+        }
+        return resized;
     }
 
     private static BufferedImage resize(BufferedImage original, int targetWidth) {
