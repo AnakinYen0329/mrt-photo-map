@@ -9,7 +9,7 @@
 //   GET  /api/stations/{id}                       -> Station，查不到 404
 //   GET  /api/stations/{id}/posts                 -> Post[]，最新在前
 //   GET  /api/feed?page=0&size=20                 -> {content, page, size, totalElements, totalPages}
-//   POST /api/posts  (需登入，multipart: stationId, caption?, photos x1-2；舊欄位 photo 仍相容) -> 201 Post
+//   POST /api/posts  (需登入，multipart: stationId, caption?, photos x1；舊欄位 photo 仍相容) -> 201 Post
 //   POST /api/posts/{id}/like  (需登入，冪等)     -> {postId, liked, likeCount}
 //   POST /api/posts/{id}/rate  (需登入，{score: 1-10}) -> {postId, username, score, averageRating, ratingCount}
 //   GET  /api/posts/{id}/ratings                 -> {postId, averageRating, ratingCount}
@@ -36,7 +36,7 @@ export interface Post {
   /** 相容舊版：固定是第一張照片；完整清單看 photos。 */
   photoUrl: string
   thumbnailUrl: string | null
-  /** 這篇貼文的照片（1-2 張，第 6 步起）。 */
+  /** 這篇貼文的照片（新貼文 1 張；既有 2 張舊貼文相容）。 */
   photos: PostPhoto[]
   likeCount: number
   averageRating: number | null
@@ -180,7 +180,7 @@ export async function login(username: string, password: string): Promise<void> {
   setSession(res.token, res.username)
 }
 
-/** 上傳一篇貼文，可帶 1-2 張照片（同一個 photos 欄位重複帶）。 */
+/** 上傳一篇貼文，帶 1 張照片。 */
 export function uploadPost(stationId: number, caption: string, photos: File[]): Promise<Post> {
   const form = new FormData()
   form.append('stationId', String(stationId))
@@ -229,7 +229,9 @@ export function unfollowStation(stationId: number): Promise<StationFollowRespons
  */
 export function resolvePhotoUrl(url: string | null): string {
   if (!url) return ''
-  return url.startsWith('http') ? url : url
+  // 絕對網址（R2/MinIO 公開網址）直接用；相對路徑（/uploads/... 本機備援）
+  // 在正式部署時要補上後端網域，不然會去前端網域找照片而破圖。
+  return url.startsWith('http') ? url : `${API_BASE_URL}${url}`
 }
 
 /**

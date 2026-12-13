@@ -24,7 +24,7 @@ public interface PostRepository extends JpaRepository<Post, Long> {
 
     /**
      * 某使用者在某車站已上傳的照片總數（不是貼文數：第 6 步起一篇可帶 2 張，
-     * 每人每站最多 2 張的規則照照片數算）。
+     * 每人每站最多 1 張的規則照照片數算）。
      */
     @Query("select count(ph) from Post p join p.photos ph where p.user = :user and p.station = :station")
     long countPhotosByUserAndStation(@Param("user") User user, @Param("station") Station station);

@@ -40,7 +40,7 @@ import java.util.Set;
 
 /**
  * 貼文上傳、評分與查詢。
- * 上傳規則：一篇貼文帶 1-2 張照片（第 6 步），只收 JPG/PNG/WebP、單檔上限 10MB（手機拍照為主要情境）、車站須存在、每人每站最多 2 張（照照片總數算）。
+ * 上傳規則：一篇貼文帶 1 張照片，只收 JPG/PNG/WebP、單檔上限 10MB（手機拍照為主要情境）、車站須存在、每人每站最多 1 張。
  * 安全檢查（部署前強化）：格式以檔案內容 magic bytes 判定，不信任副檔名/Content-Type，
  * JPG/PNG 必須能實際解碼且像素數有上限（防假圖片與解壓縮炸彈）；存檔前重新編碼，
  * 去除 EXIF（含 GPS 定位）等 metadata，WebP 則移除 EXIF/XMP chunk。
@@ -52,8 +52,8 @@ import java.util.Set;
 public class PostService {
 
     public static final long MAX_FILE_SIZE = 10L * 1024 * 1024;
-    public static final int MAX_PHOTOS_PER_USER_PER_STATION = 2;
-    public static final int MAX_PHOTOS_PER_POST = 2;
+    public static final int MAX_PHOTOS_PER_USER_PER_STATION = 1;
+    public static final int MAX_PHOTOS_PER_POST = 1;
     private static final int MAX_PHOTO_WIDTH = 1920;
     private static final int THUMBNAIL_WIDTH = 400;
 
@@ -110,7 +110,7 @@ public class PostService {
         String cleanCaption = validateCaption(caption);
         // 先把每一張都驗證完（大小、內容格式、解碼），才開始存檔，避免存了一半才發現第二張不合格。
         List<ValidatedPhoto> validated = photos.stream().map(PostService::validatePhoto).toList();
-        // 每人每站最多 2 張，照照片總數算（一篇帶 2 張就用完額度）。
+        // 每人每站最多 1 張，照照片總數算。
         if (postRepository.countPhotosByUserAndStation(user, station) + photos.size()
                 > MAX_PHOTOS_PER_USER_PER_STATION) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -322,6 +322,8 @@ public class PostService {
         try {
             return photoStorage.store(objectName, bytes, contentType);
         } catch (Exception e) {
+            // 退回本機前一定要留 log，不然正式環境照片存去哪了查不到（本機是暫存、重啟就消失）。
+            System.err.println("primary storage failed, falling back to local: " + e);
             try {
                 return localPhotoStorage.store(objectName, bytes, contentType);
             } catch (Exception fallbackFailure) {

@@ -11,7 +11,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
 /**
- * 貼文裡的一張照片（第 6 步起一篇貼文可帶 1-2 張）。
+ * 貼文裡的一張照片（新貼文每篇 1 張；既有 2 張舊貼文相容）。
  * photoUrl 為對外存取網址（MinIO 公開網址，或退回本機時的 /uploads/...）。
  */
 @Entity

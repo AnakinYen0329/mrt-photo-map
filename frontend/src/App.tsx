@@ -130,7 +130,7 @@ export default function App() {
           {view === 'auth' && <AuthPage onDone={handleAuthDone} />}
         </main>
         <footer className="app-footer">
-          <p>車站資料：臺北市資料大平臺「臺北捷運車站資料服務」。每人每站最多上傳 2 張照片，單張上限 10MB。</p>
+          <p>車站資料：臺北市資料大平臺「臺北捷運車站資料服務」。每人每站最多上傳 1 張照片，單張上限 10MB。</p>
         </footer>
       </div>
 

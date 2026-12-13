@@ -42,7 +42,7 @@ public class PostController {
     }
 
     /**
-     * 上傳一篇貼文（第 6 步起可帶 1-2 張照片）：multipart 欄位 {@code photos} 可重複帶
+     * 上傳一篇貼文（每篇 1 張照片）：multipart 欄位 {@code photos} 可重複帶
      * 1-2 個檔案；舊版單張欄位 {@code photo} 仍相容，兩者可併用，總數一樣 1-2 張。
      */
     @PostMapping("/api/posts")

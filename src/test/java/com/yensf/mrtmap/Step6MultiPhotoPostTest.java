@@ -22,10 +22,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * 第 6 步：一篇貼文帶 1-2 張照片。
- * 2 張同一次上傳只產生一篇貼文（photos 陣列 2 筆）；一篇超過 2 張擋下；
- * 每人每站最多 2 張照照片總數算（一篇帶 2 張後，該站就不能再上傳）。
- * 用第 2 步測試沒用過的車站 id，避免互相干擾車站貼文清單的筆數斷言。
+ * 每個車站只能上傳一張照片：每人每站最多 1 張，一篇也只收 1 張。
+ * 既有 2 張照片的舊貼文顯示相容由前端 PostCard 測試涵蓋。
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -57,96 +55,71 @@ class Step6MultiPhotoPostTest {
     }
 
     @Test
-    void twoPhotosInOneUploadBecomeOnePost() throws Exception {
+    void onePhotoUploadCreatesOnePost() throws Exception {
         String token = registerAndLogin();
         MvcResult result = mockMvc.perform(multipart("/api/posts")
                         .file(photo("photos", "one.jpg"))
-                        .file(photo("photos", "two.jpg"))
                         .param("stationId", "30")
-                        .param("caption", "兩張同一篇")
+                        .param("caption", "一張就好")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.photos", hasSize(2)))
+                .andExpect(jsonPath("$.photos", hasSize(1)))
                 .andExpect(jsonPath("$.photos[0].photoUrl").exists())
-                .andExpect(jsonPath("$.photos[1].photoUrl").exists())
                 .andReturn();
         JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
-        // 相容舊版的 photoUrl 固定是第一張。
         assertEquals(body.get("photos").get(0).get("photoUrl").asText(),
                 body.get("photoUrl").asText());
-
-        // 車站貼文清單只有一篇（不是兩篇），且帶 2 張照片。
         mockMvc.perform(get("/api/stations/30/posts"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)))
-                .andExpect(jsonPath("$[0].photos", hasSize(2)));
+                .andExpect(jsonPath("$[0].photos", hasSize(1)));
     }
 
     @Test
-    void moreThanTwoPhotosInOnePostReturns400() throws Exception {
+    void twoPhotosInOnePostReturns400() throws Exception {
         String token = registerAndLogin();
         mockMvc.perform(multipart("/api/posts")
                         .file(photo("photos", "one.jpg"))
                         .file(photo("photos", "two.jpg"))
-                        .file(photo("photos", "three.jpg"))
                         .param("stationId", "31")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isBadRequest());
-        // 被擋下的上傳不能留下貼文。
         mockMvc.perform(get("/api/stations/31/posts"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(0)));
     }
 
     @Test
-    void perStationLimitCountsPhotosNotPosts() throws Exception {
+    void secondUploadToSameStationReturns400() throws Exception {
         String token = registerAndLogin();
-        // 一篇帶 2 張，額度用完。
         mockMvc.perform(multipart("/api/posts")
                         .file(photo("photos", "one.jpg"))
+                        .param("stationId", "32")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isCreated());
+        // 每人每站最多 1 張：同站再上傳擋下。
+        mockMvc.perform(multipart("/api/posts")
                         .file(photo("photos", "two.jpg"))
                         .param("stationId", "32")
                         .header("Authorization", "Bearer " + token))
-                .andExpect(status().isCreated());
-        // 同站再上傳任何一張都擋下。
+                .andExpect(status().isBadRequest());
+        // 不同車站可以再上傳。
         mockMvc.perform(multipart("/api/posts")
-                        .file(photo("photos", "three.jpg"))
-                        .param("stationId", "32")
+                        .file(photo("photos", "other.jpg"))
+                        .param("stationId", "33")
                         .header("Authorization", "Bearer " + token))
-                .andExpect(status().isBadRequest());
-
-        // 先傳 1 張，再一次傳 2 張也會超過每站 2 張，一樣擋下。
-        String tokenB = registerAndLogin();
-        mockMvc.perform(multipart("/api/posts")
-                        .file(photo("photos", "first.jpg"))
-                        .param("stationId", "33")
-                        .header("Authorization", "Bearer " + tokenB))
-                .andExpect(status().isCreated());
-        mockMvc.perform(multipart("/api/posts")
-                        .file(photo("photos", "second.jpg"))
-                        .file(photo("photos", "third.jpg"))
-                        .param("stationId", "33")
-                        .header("Authorization", "Bearer " + tokenB))
-                .andExpect(status().isBadRequest());
-        // 但再補 1 張（湊滿 2 張）可以。
-        mockMvc.perform(multipart("/api/posts")
-                        .file(photo("photos", "second.jpg"))
-                        .param("stationId", "33")
-                        .header("Authorization", "Bearer " + tokenB))
                 .andExpect(status().isCreated());
     }
 
     @Test
-    void invalidSecondPhotoRejectsWholePost() throws Exception {
+    void invalidPhotoRejectsWholePost() throws Exception {
         String token = registerAndLogin();
         MockMultipartFile text = new MockMultipartFile("photos", "notes.txt", "text/plain", "hello".getBytes());
         mockMvc.perform(multipart("/api/posts")
-                        .file(photo("photos", "ok.jpg"))
                         .file(text)
                         .param("stationId", "34")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isBadRequest());
-        // 整篇被擋下，第一張也不能留下。
         mockMvc.perform(get("/api/stations/34/posts"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(0)));

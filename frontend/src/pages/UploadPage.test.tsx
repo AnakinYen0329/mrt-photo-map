@@ -48,7 +48,7 @@ describe('UploadPage 上傳後顯示上傳者', () => {
     )
     const { container } = render(<UploadPage onNeedLogin={vi.fn()} onUploaded={onUploaded} />)
     await screen.findByRole('option', { name: /淡水/ })
-    fireEvent.change(screen.getByLabelText(/車站/), { target: { value: '1' } })
+    fireEvent.change(screen.getByLabelText('選擇車站'), { target: { value: '1' } })
     const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement
     fireEvent.change(fileInput, {
       target: { files: [new File(['x'], 'a.jpg', { type: 'image/jpeg' })] },
@@ -86,6 +86,39 @@ describe('UploadPage 選照片入口', () => {
     // 第一個是相簿：不能有 capture，否則手機只開相機
     expect(inputs[0].hasAttribute('capture')).toBe(false)
     expect(inputs[0].accept).toContain('image/jpeg')
+    expect(inputs[0].hasAttribute('multiple')).toBe(false)
     expect(inputs[1].getAttribute('capture')).toBe('environment')
+  })
+})
+
+describe('UploadPage 車站搜尋', () => {
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+    clearSession()
+  })
+
+  it('搜尋站名/代碼過濾車站選項', async () => {
+    setSession('test-token', 'matthew')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => [
+          { id: 1, code: 'R28', line: '淡水信義線', name: '淡水', latitude: 25.16, longitude: 121.44 },
+          { id: 2, code: 'R03', line: '淡水信義線', name: '台北101/世貿', latitude: 25.03, longitude: 121.56 },
+          { id: 3, code: 'BL12', line: '板南線', name: '台北車站', latitude: 25.04, longitude: 121.51 },
+        ],
+      })),
+    )
+    render(<UploadPage onNeedLogin={vi.fn()} onUploaded={vi.fn()} />)
+    await screen.findByRole('option', { name: /淡水（/ })
+    fireEvent.change(screen.getByLabelText('搜尋車站'), { target: { value: '101' } })
+    expect(screen.getByRole('option', { name: /台北101/ })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: /淡水（/ })).not.toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('搜尋車站'), { target: { value: 'BL12' } })
+    expect(screen.getByRole('option', { name: /台北車站/ })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: /台北101/ })).not.toBeInTheDocument()
   })
 })

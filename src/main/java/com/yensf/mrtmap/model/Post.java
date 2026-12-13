@@ -19,7 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 使用者在某車站上傳的一篇照片貼文（第 6 步起可帶 1-2 張照片，見 {@link PostPhoto}）。
+ * 使用者在某車站上傳的一篇照片貼文（每篇 1 張照片，見 {@link PostPhoto}；既有 2 張舊貼文顯示相容）。
  * 按讚與評分都是對整篇貼文，不是對單張照片。
  */
 @Entity
@@ -41,7 +41,7 @@ public class Post {
     @Column(length = 500)
     private String caption;
 
-    /** 這篇貼文的照片（1-2 張），照上傳順序；隨貼文一起存刪。 */
+    /** 這篇貼文的照片（新貼文 1 張；既有 2 張舊貼文相容），照上傳順序；隨貼文一起存刪。 */
     @OneToMany(mappedBy = "post", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("sortOrder ASC")
     private List<PostPhoto> photos = new ArrayList<>();

@@ -8,7 +8,7 @@ interface Props {
   onNeedLogin: () => void
 }
 
-/** 一篇貼文的卡片：照片（1-2 張可切換）、車站、作者、按讚、評 1-10 分。 */
+/** 一篇貼文的卡片：照片（既有 2 張舊貼文可切換）、車站、作者、按讚、評 1-10 分。 */
 export default function PostCard({ post, onChanged, onNeedLogin }: Props) {
   const [photoIndex, setPhotoIndex] = useState(0)
   const [myScore, setMyScore] = useState<number | null>(null)
