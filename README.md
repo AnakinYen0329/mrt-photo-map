@@ -259,12 +259,94 @@ Docker 真實連線（PostgreSQL / Redis / MinIO 相容儲存）已由 `docker-i
 6. 上線前跑一次 `mvn test`、`npm test` 與 GitHub Actions，確認三個 job 全過；之後定期更新依賴（Spring Boot、npm 套件）修補已知漏洞。
 7. 設定 `ADMIN_USERNAME` 為站長帳號並確認審核頁可用；確認 `DEMO_SEED_ENABLED` 在正式環境為 false（未設定即 false）。
 
+## 求職說明（Java 後端）
+
+**面試一句話**：我用 Java 21 / Spring Boot 做了一個已上線的台北捷運拍照地圖——119 個實體站上傳照片、1–10 分評分、email 驗證帳號、檢舉審核，後端 PostgreSQL + Redis + S3 相容物件儲存，前端 React/TypeScript，Docker Compose 一鍵重現，GitHub Actions 三個 job 驗證，後端 72、前端 57 個測試。
+
+### 技能對照表（職缺關鍵字 → 實作位置）
+
+| 職缺關鍵字 | 本專案實作 | 位置 |
+| --- | --- | --- |
+| Java 21 / Spring Boot 3 | Spring Boot 3.5.16、分層架構 Controller→Service→Repository、DTO 隔離輸入 | `src/main/java/com/yensf/mrtmap/`、`dto/Dtos.java`、`pom.xml` |
+| Spring Security / JWT | BCrypt、30 分鐘 access JWT + 7 天 refresh token（DB 存雜湊、輪替、登出撤銷、重用偵測撤銷全部） | `security/SecurityConfig.java`、`security/JwtService.java`、`security/JwtAuthenticationFilter.java`、`service/AuthService.java` |
+| Email 驗證 / 交易型郵件 | Brevo API 寄驗證信與密碼重設信、token 一次性只存 SHA-256 雜湊、未驗證 403 守門、忘記密碼防列舉 | `service/BrevoMailService.java`、`service/MailService.java`、`service/VerifiedUserGuard.java`、`model/AuthToken.java` |
+| Spring Data JPA / PostgreSQL | 11 個實體、唯一約束（評分/按讚/檢舉/追蹤一人一次）、參數化查詢防 SQL injection | `model/`、`repository/` |
+| Redis 快取與降級 | 車站/動態牆/統計快取 TTL 300 秒，Redis 掛掉 try/catch 降級查資料庫不報錯 | `cache/CacheService.java` |
+| S3 相容物件儲存 | 正式 Cloudflare R2、本機 MinIO 相容 Silo、寫入失敗退回本機 `uploads/`、刪貼文連物件刪除 | `storage/MinioPhotoStorage.java`、`storage/LocalPhotoStorage.java`、`storage/PhotoStorage.java` |
+| REST API / Swagger | 分頁與排序參數、冪等 toggle、正確狀態碼（400/401/403/404/409）、springdoc-openapi Swagger UI | `controller/`、`config/OpenApiConfig.java` |
+| Bean Validation / 全域例外處理 | DTO 驗證、統一錯誤格式、不洩漏 stack trace | `dto/Dtos.java`、`controller/GlobalExceptionHandler.java` |
+| 安全（限流/標頭/CORS） | 註冊/登入/上傳/重寄限流、CORS 白名單、CSP 等安全標頭、上傳 magic bytes 驗證與去 EXIF/GPS、secret 無預設值 | `security/RateLimiter.java`、`security/SecurityConfig.java`、`service/PostService.java` |
+| Docker Compose | frontend + app + PostgreSQL + Redis + 物件儲存五服務、healthcheck、demo 種子、非 root 執行 | `docker-compose.yml`、`Dockerfile` |
+| GitHub Actions CI | 後端測試、前端測試+build、Docker Compose 整合（真實連線驗證）三 job | `.github/workflows/ci.yml` |
+| 測試 JUnit / MockMvc / Vitest | 後端 72 個（帳號、安全、評分、檢舉審核、EXIF 方向等）、前端 57 個 | `src/test/java/com/yensf/mrtmap/`、`frontend/src/**/*.test.tsx` |
+| React / TypeScript | X 風格手機優先介面、Leaflet 地圖、自動 refresh token、OG 分享預覽 | `frontend/src/` |
+
+### 系統架構圖
+
+```mermaid
+flowchart LR
+    U[使用者手機/瀏覽器] --> FE[React + TypeScript<br/>Vercel]
+    FE -->|REST /api + JWT| BE[Spring Boot 3.5 / Java 21<br/>Render Docker]
+    BE --> DB[(PostgreSQL<br/>Neon)]
+    BE --> RD[(Redis 快取<br/>Upstash，掛掉降級)]
+    BE --> S3[S3 相容物件儲存<br/>Cloudflare R2 照片]
+    BE --> MAIL[Brevo<br/>驗證信/重設信]
+    GH[GitHub Actions CI] -.後端/前端/Docker 整合.-> BE
+```
+
+### 資料模型（ER 圖）
+
+```mermaid
+erDiagram
+    USER ||--o{ POST : 上傳
+    STATION ||--o{ POST : 車站照片
+    POST ||--|{ POST_PHOTO : 照片檔案
+    USER ||--o{ RATING : 評分
+    POST ||--o{ RATING : 被評分
+    USER ||--o{ POST_LIKE : 按讚
+    POST ||--o{ POST_LIKE : 被按讚
+    USER ||--o{ POST_REPORT : 檢舉
+    POST ||--o{ POST_REPORT : 被檢舉
+    USER ||--o{ STATION_FOLLOW : 追蹤
+    STATION ||--o{ STATION_FOLLOW : 被追蹤
+    USER ||--o{ AUTH_TOKEN : 驗證/重設token雜湊
+    USER ||--o{ REFRESH_TOKEN : refresh雜湊
+```
+
+唯一約束：`ratings(post_id,user_id)`、`post_likes(post_id,user_id)`、`post_reports(post_id,reporter_id)`、`station_follows(user_id,station_id)`，一人一票/一讚/一檢舉由資料庫做第二層保障；每人每站 1 張由 service 層計數檢查（超過回 400）。
+
+### 設計決策與取捨
+
+- **為什麼單體架構、不是微服務**：單一產品、免費部署、流量未知，單體部署與除錯成本最低；分散式是另一個秒殺電商作品的主題，不硬把這個作品講成微服務。模組邊界已用 package 分層（controller/service/repository/security/storage/cache），未來拆分有切點。
+- **為什麼照片不存資料庫**：照片是大型二進位，存物件儲存（R2）便宜、可公開讀取走 CDN 式網址，DB 只存 URL 與 metadata；上傳失敗退回本機是可用性降級，但正式環境退回暫存會消失，所以儲存錯誤有 log 可查。
+- **為什麼 Redis 掛掉降級而不是報錯**：快取是加速層、不是資料來源；Redis 不可用時查 PostgreSQL 仍正確，只是慢一點。可用性優先於效能。
+- **為什麼評分不用留言**：產品定位是快速幫車站照片打分推廣捷運，1–10 分一人一票、再評改分，唯一約束防重複計票；也降低內容審核負擔。
+- **Token 只存雜湊**：email 驗證、密碼重設、refresh token 的明文只出現在信件/回應一次，DB 存 SHA-256 雜湊，DB 外洩也無法直接拿 token 登入；refresh 輪替＋重用偵測是竊取防護。
+- **JWT 存 localStorage 的取捨**：前後端不同網域（Vercel/Render）下實作簡單；風險是 XSS 可偷 token，緩解方式是 access 只活 30 分鐘、refresh 可撤銷、CSP 標頭、前端不用 `dangerouslySetInnerHTML`。更嚴格可改 httpOnly cookie + CSRF 防護，列為改善方向。
+- **EXIF 轉正＋去 GPS**：手機直式照片靠 EXIF Orientation 標記方向，重新編碼前先旋轉像素再移除 EXIF，兼顧顯示正確與定位隱私。
+
+### 真實除錯經驗
+
+- **MinIO 官方映像從 Docker Hub 移除**：CI docker-integration 拉不到 `minio/minio:latest`，改用 S3 相容社群 fork Silo，`MINIO_*` 設定不變；測試斷言同步更新而不是弱化。
+- **R2 不支援 PutBucketPolicy＋金鑰 401**：上傳先設 bucket 公開政策在 R2 失敗、整次儲存退回 Render 暫存造成破圖；改為 best-effort 不擋寫入、加 fallback log，再由 log 查出 R2 金鑰 401，重新產生最小權限 token 後照片網址確認為 r2.dev。
+- **直式照片變橫式**：重新編碼移除 EXIF 時沒先套用 Orientation；修法是解析 JPG APP1/PNG eXIf 的 Orientation 1–8 先轉正像素，並加測試驗證存檔尺寸為直式。
+- **OkHttp 版本衝突**：Spring Boot 3.5.16 管理的 OkHttp 5.1.0 空 jar 與 MinIO SDK 需要的 OkHttp 4 不相容、CI 編譯失敗；在 `pom.xml` 明確 pin OkHttp 4.12.0 覆寫管理版本。
+
+### 面試追問答法
+
+- 「為什麼用 Redis？」→ 快取車站清單與動態牆等讀多寫少資料，TTL 300 秒；掛掉降級查 DB，正確性不依賴快取。
+- 「JWT 流程？」→ 登入發 30 分鐘 access + 7 天 refresh（雜湊存 DB）；前端 401 自動 refresh 輪替；登出撤銷 refresh；舊 refresh 被重用代表可能被偷，撤銷該帳號全部 refresh。
+- 「怎麼防重複評分？」→ service 先查既有評分改分，DB 唯一約束 `(post_id,user_id)` 做第二層保障。
+- 「上傳安全怎麼做？」→ magic bytes＋實際解碼驗證格式、10MB 與像素上限、UUID 檔名、EXIF 轉正後去 GPS、限流、未驗證 email 403。
+- 「部署架構？」→ 前後端分離五平台免費方案（Vercel/Render/Neon/Upstash/R2），secret 只進平台環境變數；免費後端會休眠是已知取捨，前端有喚醒提示。
+
 ## 目前限制（誠實寫）
 
 - Docker Compose 與 PostgreSQL / Redis / MinIO 相容儲存（Silo 映像，官方 MinIO 映像已從 Docker Hub 移除）真實連線已由 GitHub Actions docker-integration job 實跑驗證；本機開發沙箱本身無 Docker，未在本機實跑。
 - 資料庫 `ddl-auto` 預設 `update`（重啟不刪資料），車站種子重跑不會重複；但 schema 變更沒有遷移腳本（Flyway/Liquibase），正式資料要保留時，改欄位前需自行規劃遷移。
 - access/refresh token 存於瀏覽器 localStorage；access token 已縮短為 30 分鐘、refresh token 可撤銷與輪替，但前端若有 XSS，token 仍可能被偷。後端已加 CSP 等安全標頭，前端顯示使用者輸入一律走 React 跳脫（不用 `dangerouslySetInnerHTML`）。改/重設密碼只撤銷 refresh token，已發 access token 最多再活 30 分鐘。
 - email 驗證信走 Brevo 免費方案、用驗證過的個人 email 寄件（尚無自有網域 SPF/DKIM），初期可能進垃圾信件匣；`BREVO_API_KEY` 未填入正式環境前，註冊自動已驗證、不寄信。
+- 正式環境 Redis（Upstash）流程尚未實測驗證：CI 已驗證本機 compose 的 Redis 真實連線與降級邏輯，但正式站快取命中/降級行為未實際量測，不宣稱已驗證。
 - Rate limit 是單機記憶體計數，多實例部署時需改用 Redis 或閘道層限制。
 - 照片 bucket 為公開讀取（照片本來就公開顯示），寫入需 key；上傳時已去除 EXIF/GPS，但照片內容本身仍可能透露位置，公開前請自行確認。
 - 內容審核為人工流程（檢舉達門檻自動隱藏＋管理員下架/恢復），沒有 AI 自動審核、封鎖帳號與申訴流程；檢舉門檻 3 人為寫死常數。
