@@ -294,12 +294,14 @@ class Step11Stage2Test {
         DemoSeedService seed = new DemoSeedService(userRepository, stationRepository, postRepository,
                 passwordEncoder, localPhotoStorage, localPhotoStorage, "docs/images/examples");
         seed.run(null);
+        // 只比 user id：Post.user 是 LAZY proxy，session 外存取 username 會 LazyInitialization。
+        Long demoUserId = userRepository.findByUsername("demo").orElseThrow().getId();
         long firstCount = postRepository.findAll().stream()
-                .filter(p -> p.getUser().getUsername().equals("demo")).count();
+                .filter(p -> demoUserId.equals(p.getUser().getId())).count();
         assertTrue(firstCount >= 4, "demo 種子應建立 4 篇範例貼文，實際 " + firstCount);
         seed.run(null);
         long secondCount = postRepository.findAll().stream()
-                .filter(p -> p.getUser().getUsername().equals("demo")).count();
+                .filter(p -> demoUserId.equals(p.getUser().getId())).count();
         org.junit.jupiter.api.Assertions.assertEquals(firstCount, secondCount,
                 "重跑種子不應重複建立");
         // demo 帳號可登入（本機示範密碼）。
