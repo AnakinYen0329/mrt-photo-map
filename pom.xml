@@ -16,7 +16,20 @@
     <description>Taipei MRT photo map (mini Twitter) — Java portfolio project 4, step 3: PostgreSQL, Redis cache, MinIO photo storage, Docker Compose</description>
     <properties>
         <java.version>21</java.version>
+        <!-- MinIO Java SDK needs OkHttp 4 (okhttp3.HttpUrl); Spring Boot 3.5
+             manages OkHttp 5.1.0 (empty relocation jar) which breaks MinIO
+             compilation. Pin OkHttp to the version MinIO 8.6.0 targets. -->
+        <okhttp.version>4.12.0</okhttp.version>
     </properties>
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>com.squareup.okhttp3</groupId>
+                <artifactId>okhttp</artifactId>
+                <version>${okhttp.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
     <dependencies>
         <dependency>
             <groupId>org.springframework.boot</groupId>
