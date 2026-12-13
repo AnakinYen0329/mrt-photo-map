@@ -3,7 +3,7 @@
 // 的 Controller 為準，不虛構後端沒有的 API。
 //
 // 後端一覽（Port 8083）：
-//   POST /api/auth/register  {username, password>=6}  -> 201 {id, username}，帳號重複 409
+//   POST /api/auth/register  {username, password>=8}  -> 201 {id, username}，帳號重複 409
 //   POST /api/auth/login     {username, password}     -> {token, username}，錯誤 401
 //   GET  /api/stations                            -> Station[]（132 筆，119 個實體站；官方台北捷運 118 筆不含環狀線，另加環狀線 14 筆）
 //   GET  /api/stations/{id}                       -> Station，查不到 404
@@ -13,6 +13,10 @@
 //   POST /api/posts/{id}/like  (需登入，冪等)     -> {postId, liked, likeCount}
 //   POST /api/posts/{id}/rate  (需登入，{score: 1-10}) -> {postId, username, score, averageRating, ratingCount}
 //   GET  /api/posts/{id}/ratings                 -> {postId, averageRating, ratingCount}
+//   GET  /api/me/profile        (需登入)          -> {username, myPosts, followedStations, followedStationPosts}
+//   GET  /api/me/follows        (需登入)          -> FollowedStation[]
+//   POST /api/me/follows/{stationId}   (需登入，冪等) -> {stationId, stationName, code, line, following}
+//   DELETE /api/me/follows/{stationId} (需登入，冪等) -> 同上，following=false
 
 export interface Station {
   id: number
@@ -67,6 +71,29 @@ export interface RatingResponse {
   ratingCount: number
 }
 
+export interface FollowedStation {
+  stationId: number
+  stationName: string
+  code: string
+  line: string
+  followedAt: string
+}
+
+export interface StationFollowResponse {
+  stationId: number
+  stationName: string
+  code: string
+  line: string
+  following: boolean
+}
+
+export interface Profile {
+  username: string
+  myPosts: Post[]
+  followedStations: FollowedStation[]
+  followedStationPosts: Post[]
+}
+
 export class ApiError extends Error {
   status: number
   constructor(status: number, message: string) {
@@ -100,11 +127,15 @@ export function clearSession(): void {
   localStorage.removeItem(USER_KEY)
 }
 
+// 正式部署前後端不同網域時，用 VITE_API_BASE_URL 指定後端網址（例如 https://api.example.com），
+// 後端 CORS_ALLOWED_ORIGINS 需包含前端網域；未設定時走同源相對路徑（開發 Vite proxy）。
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = { ...(init.headers as Record<string, string>) }
   const token = getToken()
   if (token) headers['Authorization'] = `Bearer ${token}`
-  const res = await fetch(path, { ...init, headers })
+  const res = await fetch(`${API_BASE_URL}${path}`, { ...init, headers })
   if (!res.ok) {
     let message = `請求失敗（${res.status}）`
     try {
@@ -168,6 +199,27 @@ export function ratePost(postId: number, score: number): Promise<RatingResponse>
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ score }),
   })
+}
+
+
+/** 個人頁：自己的貼文、追蹤車站、追蹤車站的最新照片（需登入）。 */
+export function getProfile(): Promise<Profile> {
+  return request<Profile>('/api/me/profile')
+}
+
+/** 我追蹤的車站清單（需登入）。 */
+export function listFollows(): Promise<FollowedStation[]> {
+  return request<FollowedStation[]>('/api/me/follows')
+}
+
+/** 追蹤車站（需登入，冪等：重複追蹤不產生重複紀錄）。 */
+export function followStation(stationId: number): Promise<StationFollowResponse> {
+  return request<StationFollowResponse>(`/api/me/follows/${stationId}`, { method: 'POST' })
+}
+
+/** 取消追蹤車站（需登入，冪等）。 */
+export function unfollowStation(stationId: number): Promise<StationFollowResponse> {
+  return request<StationFollowResponse>(`/api/me/follows/${stationId}`, { method: 'DELETE' })
 }
 
 /**

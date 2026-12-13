@@ -1,24 +1,34 @@
 # 捷運拍照地圖一鍵啟動：app + PostgreSQL 16 + Redis 7 + MinIO
-# 用法：cp .env.example .env（改密碼與 JWT_SECRET）後 docker compose up --build
+# 用法：cp .env.example .env（全部換成自己的強密碼與 JWT_SECRET）後 docker compose up --build
+# 安全：密碼/密鑰沒有預設值，.env 沒設定時 compose 直接報錯；資料庫/Redis/MinIO 的 port
+# 只綁 127.0.0.1（本機開發用），不要改成對外公開，正式部署請用託管服務＋TLS。
 # 啟動後：API http://localhost:8083 ，MinIO 控制台 http://localhost:9001
 services:
   app:
     build: .
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "8083:8083"
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/mrtmap
       SPRING_DATASOURCE_USERNAME: mrtmap
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-mrtmap}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
       REDIS_HOST: redis
       REDIS_PORT: 6379
       STORAGE_TYPE: minio
       MINIO_ENDPOINT: http://minio:9000
-      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
-      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:?MINIO_ROOT_USER must be set in .env}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD must be set in .env}
       # 瀏覽器看照片用的公開網址：本機開發用 localhost:9000，部署時改成自己的網域 / CDN
       MINIO_PUBLIC_URL: ${MINIO_PUBLIC_URL:-http://localhost:9000/mrt-photos}
-      JWT_SECRET: ${JWT_SECRET}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set in .env}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
     depends_on:
       postgres:
         condition: service_healthy
@@ -35,9 +45,9 @@ services:
     environment:
       POSTGRES_DB: mrtmap
       POSTGRES_USER: mrtmap
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mrtmap}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -49,7 +59,7 @@ services:
   redis:
     image: redis:7
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis-data:/data
     healthcheck:
@@ -63,11 +73,11 @@ services:
     # 改用社群 fork Silo：S3 API 與 MINIO_* 環境變數相容，mc healthcheck 亦保留。
     image: pgsty/silo:RELEASE.2026-09-16T00-00-00Z
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?MINIO_ROOT_USER must be set in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD must be set in .env}
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
     volumes:
       - minio-data:/data
     command: server /data --console-address ":9001"

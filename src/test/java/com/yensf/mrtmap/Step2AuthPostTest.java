@@ -14,6 +14,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -52,10 +53,27 @@ class Step2AuthPostTest {
         return body.get("token").asText();
     }
 
+
+    /** 註冊並登入，回傳 {username, token}，給要驗證上傳者顯示的測試用。 */
+    private String[] registerAndLoginUser() throws Exception {
+        String username = uniqueUsername();
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"" + username + "\",\"password\":\"secret123\"}"))
+                .andExpect(status().isCreated());
+        MvcResult login = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"" + username + "\",\"password\":\"secret123\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String token = objectMapper.readTree(login.getResponse().getContentAsString()).get("token").asText();
+        return new String[]{username, token};
+    }
+
     private MockMultipartFile photo(String name) {
-        // 最小合法 JPEG 檔頭即可通過內容型別檢查；不需真實圖片。
+        // 真實的最小 JPEG（2x2）：上傳會實際解碼驗證，假檔頭會被擋下。
         return new MockMultipartFile("photo", name, "image/jpeg",
-                new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 1, 2, 3});
+                java.util.Base64.getDecoder().decode("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAACAAIDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDi6KKK+ZP3E//Z"));
     }
 
     private long uploadPost(String token, long stationId, String filename) throws Exception {
@@ -157,6 +175,38 @@ class Step2AuthPostTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)))
                 .andExpect(jsonPath("$[0].id").value(first));
+    }
+
+
+    @Test
+    void postResponsesShowUploaderUsernameOnly() throws Exception {
+        String[] user = registerAndLoginUser();
+        String username = user[0];
+        String token = user[1];
+        // 上傳回應就帶上傳者帳號，不帶密碼雜湊等敏感資料。
+        MvcResult created = mockMvc.perform(multipart("/api/posts")
+                        .file(photo("author.jpg"))
+                        .param("stationId", "8")
+                        .param("caption", "author test")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.username").value(username))
+                .andExpect(jsonPath("$.passwordHash").doesNotExist())
+                .andExpect(jsonPath("$.password").doesNotExist())
+                .andReturn();
+        long postId = objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asLong();
+        // 動態牆（公開）看得到上傳者。
+        mockMvc.perform(get("/api/feed?page=0&size=20"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(postId))
+                .andExpect(jsonPath("$.content[0].username").value(username))
+                .andExpect(jsonPath("$.content[0].passwordHash").doesNotExist());
+        // 車站照片（公開）也看得到上傳者。
+        mockMvc.perform(get("/api/stations/8/posts"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(postId))
+                .andExpect(jsonPath("$[0].username").value(username))
+                .andExpect(jsonPath("$[0].passwordHash").doesNotExist());
     }
 
     @Test
@@ -265,8 +315,8 @@ class Step2AuthPostTest {
         String token = registerAndLogin();
         // 6MB（超過舊的 5MB 上限）在新上限 10MB 下應可上傳。
         byte[] sixMb = new byte[6 * 1024 * 1024];
-        sixMb[0] = (byte) 0xFF;
-        sixMb[1] = (byte) 0xD8;
+        byte[] realJpeg = java.util.Base64.getDecoder().decode("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAACAAIDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDi6KKK+ZP3E//Z");
+        System.arraycopy(realJpeg, 0, sixMb, 0, realJpeg.length);
         MockMultipartFile big = new MockMultipartFile("photo", "phone.jpg", "image/jpeg", sixMb);
         mockMvc.perform(multipart("/api/posts")
                         .file(big)

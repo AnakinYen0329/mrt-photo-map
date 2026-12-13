@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { CircleMarker, MapContainer, Popup, TileLayer, useMap } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import type { Post, StationGroup } from '../api'
-import { ApiError, groupStationsByName, listStations, postsByStation, searchStations } from '../api'
+import { ApiError, groupStationsByName, isLoggedIn, listFollows, listStations, postsByStation, searchStations } from '../api'
+import FollowButton from '../components/FollowButton'
 import PostCard from '../components/PostCard'
 
 interface Props {
@@ -37,8 +38,16 @@ export default function MapPage({ onNeedLogin }: Props) {
   const [postsLoading, setPostsLoading] = useState(false)
   const [postsError, setPostsError] = useState('')
   const [query, setQuery] = useState('')
+  const [followedNames, setFollowedNames] = useState<Set<string>>(new Set())
 
   useEffect(() => {
+    if (isLoggedIn()) {
+      listFollows()
+        .then((follows) => setFollowedNames(new Set(follows.map((f) => f.stationName))))
+        .catch(() => {
+          // 追蹤清單載入失敗不擋地圖，追蹤按鈕仍可操作。
+        })
+    }
     listStations()
       .then((all) => setStations(groupStationsByName(all)))
       .catch((e) => setError(e instanceof ApiError ? e.message : '載入車站失敗，請確認後端已啟動（Port 8083）'))
@@ -142,6 +151,22 @@ export default function MapPage({ onNeedLogin }: Props) {
               · {selected.lines.join('／')} · {selected.codes.join('、')}
             </span>
           </h2>
+          <p>
+            <FollowButton
+              stationId={selected.ids[0]}
+              stationName={selected.name}
+              following={followedNames.has(selected.name)}
+              onChanged={(following) =>
+                setFollowedNames((prev) => {
+                  const next = new Set(prev)
+                  if (following) next.add(selected.name)
+                  else next.delete(selected.name)
+                  return next
+                })
+              }
+              onNeedLogin={onNeedLogin}
+            />
+          </p>
           {postsLoading && <p>載入照片中…</p>}
           {postsError && <p className="error">{postsError}</p>}
           {!postsLoading && !postsError && posts.length === 0 && <p>這站還沒有人上傳照片，快來當第一個！</p>}

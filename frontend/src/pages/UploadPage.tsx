@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import type { Station } from '../api'
+import type { Post, Station } from '../api'
 import { ApiError, isLoggedIn, listStations, uploadPost } from '../api'
+import PostCard from '../components/PostCard'
 
 interface Props {
   onNeedLogin: () => void
@@ -23,6 +24,7 @@ export default function UploadPage({ onNeedLogin, onUploaded }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [done, setDone] = useState('')
+  const [uploadedPost, setUploadedPost] = useState<Post | null>(null)
 
   useEffect(() => {
     listStations()
@@ -63,12 +65,13 @@ export default function UploadPage({ onNeedLogin, onUploaded }: Props) {
     setBusy(true)
     setError('')
     setDone('')
+    setUploadedPost(null)
     try {
-      await uploadPost(Number(stationId), caption, files)
-      setDone(`上傳成功！一篇貼文共 ${files.length} 張照片`)
+      const post = await uploadPost(Number(stationId), caption, files)
+      setUploadedPost(post)
+      setDone(`上傳成功！一篇貼文共 ${files.length} 張照片，會以「${post.username}」的名義顯示：`)
       setFiles([])
       setCaption('')
-      onUploaded()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '上傳失敗，請再試一次')
     } finally {
@@ -130,12 +133,20 @@ export default function UploadPage({ onNeedLogin, onUploaded }: Props) {
           onChange={(e) => setCaption(e.target.value)}
         />
       </label>
-      <p className="page-hint">一篇貼文可帶 1-2 張；每人每站最多 2 張照片，超過後端會擋下。</p>
+      <p className="page-hint">一篇貼文可帶 1-2 張；每人每站最多 2 張照片，超過後端會擋下。貼文會顯示你的帳號，讓大家知道是誰上傳的。</p>
       <button type="submit" disabled={busy}>
         {busy ? '上傳中…' : '上傳'}
       </button>
       {error && <p className="error">{error}</p>}
       {done && <p className="success">{done}</p>}
+      {uploadedPost && (
+        <>
+          <PostCard post={uploadedPost} onChanged={setUploadedPost} onNeedLogin={onNeedLogin} />
+          <button type="button" onClick={onUploaded}>
+            去動態牆看
+          </button>
+        </>
+      )}
     </form>
   )
 }

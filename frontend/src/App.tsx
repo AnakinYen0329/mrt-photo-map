@@ -4,9 +4,10 @@ import { clearSession, getUsername, isLoggedIn } from './api'
 import AuthPage from './pages/AuthPage'
 import FeedPage from './pages/FeedPage'
 import MapPage from './pages/MapPage'
+import ProfilePage from './pages/ProfilePage'
 import UploadPage from './pages/UploadPage'
 
-type View = 'map' | 'feed' | 'upload' | 'auth'
+type View = 'map' | 'feed' | 'upload' | 'profile' | 'auth'
 
 export default function App() {
   const [view, setView] = useState<View>('map')
@@ -42,6 +43,9 @@ export default function App() {
           <button type="button" className={view === 'upload' ? 'active' : ''} onClick={() => setView('upload')}>
             上傳照片
           </button>
+          <button type="button" className={view === 'profile' ? 'active' : ''} onClick={() => setView('profile')}>
+            個人頁
+          </button>
           {isLoggedIn() && username ? (
             <button type="button" onClick={handleLogout}>
               {username} · 登出
@@ -57,6 +61,7 @@ export default function App() {
         {view === 'map' && <MapPage onNeedLogin={goAuth} />}
         {view === 'feed' && <FeedPage onNeedLogin={goAuth} />}
         {view === 'upload' && <UploadPage onNeedLogin={goAuth} onUploaded={() => setView('feed')} />}
+        {view === 'profile' && <ProfilePage onNeedLogin={goAuth} />}
         {view === 'auth' && <AuthPage onDone={handleAuthDone} />}
       </main>
       <footer className="app-footer">

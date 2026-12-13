@@ -16,8 +16,8 @@ export default function AuthPage({ onDone }: Props) {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (password.length < 6) {
-      setError('密碼至少 6 個字元')
+    if (password.length < 8) {
+      setError('密碼至少 8 個字元')
       return
     }
     setBusy(true)
@@ -49,7 +49,7 @@ export default function AuthPage({ onDone }: Props) {
         <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} required />
       </label>
       <label>
-        密碼（至少 6 個字元）
+        密碼（至少 8 個字元）
         <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
       </label>
       <button type="submit" disabled={busy}>

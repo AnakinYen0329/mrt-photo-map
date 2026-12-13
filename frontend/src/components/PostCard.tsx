@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Post } from '../api'
-import { ApiError, isLoggedIn, likePost, ratePost, resolvePhotoUrl } from '../api'
+import { ApiError, getUsername, isLoggedIn, likePost, ratePost, resolvePhotoUrl } from '../api'
 
 interface Props {
   post: Post
@@ -90,9 +90,17 @@ export default function PostCard({ post, onChanged, onNeedLogin }: Props) {
         </div>
       )}
       <div className="post-body">
+        <div className="post-author">
+          <span className="post-author-avatar" aria-hidden="true">
+            {post.username.charAt(0).toUpperCase()}
+          </span>
+          <span>
+            由 <strong>{post.username}</strong> 上傳
+            {getUsername() === post.username && <span className="post-author-mine">你上傳的</span>}
+          </span>
+        </div>
         <div className="post-meta">
           <strong>{post.stationName}</strong>
-          <span> · {post.username}</span>
           <span className="post-time"> · {new Date(post.createdAt).toLocaleString('zh-TW')}</span>
         </div>
         {post.caption && <p className="post-caption">{post.caption}</p>}

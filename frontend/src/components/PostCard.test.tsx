@@ -36,6 +36,20 @@ describe('PostCard 評分', () => {
     }
   })
 
+  it('明顯顯示上傳者帳號', () => {
+    render(<PostCard post={post} onChanged={vi.fn()} onNeedLogin={vi.fn()} />)
+    expect(screen.getByText(/由/)).toBeInTheDocument()
+    expect(screen.getByText('matthew')).toBeInTheDocument()
+    expect(screen.getByText(/上傳/)).toBeInTheDocument()
+    expect(screen.queryByText('你上傳的')).not.toBeInTheDocument()
+  })
+
+  it('自己的貼文會標示「你上傳的」', () => {
+    setSession('test-token', 'matthew')
+    render(<PostCard post={post} onChanged={vi.fn()} onNeedLogin={vi.fn()} />)
+    expect(screen.getByText('你上傳的')).toBeInTheDocument()
+  })
+
   it('沒登入按評分會要求登入，不打 API', () => {
     const onNeedLogin = vi.fn()
     const fetchMock = vi.fn()

@@ -19,7 +19,18 @@ public class JwtService {
 
     public JwtService(@Value("${app.jwt.secret}") String secret,
                       @Value("${app.jwt.expiration-ms:86400000}") long expirationMs) {
-        this.key = Keys.hmacShaKeyFor(Decoders.BASE64.decode(secret));
+        byte[] decoded;
+        try {
+            decoded = Decoders.BASE64.decode(secret);
+        } catch (RuntimeException e) {
+            throw new IllegalStateException(
+                    "JWT_SECRET must be a Base64 string of at least 32 bytes (generate: openssl rand -base64 48)", e);
+        }
+        if (decoded.length < 32) {
+            throw new IllegalStateException(
+                    "JWT_SECRET is too short: at least 32 bytes required (generate: openssl rand -base64 48)");
+        }
+        this.key = Keys.hmacShaKeyFor(decoded);
         this.expirationMs = expirationMs;
     }
 

@@ -18,8 +18,14 @@ public class LocalPhotoStorage implements PhotoStorage {
 
     @Override
     public String store(String objectName, byte[] bytes, String contentType) throws Exception {
-        Files.createDirectories(uploadDir);
-        Files.write(uploadDir.resolve(objectName), bytes);
+        // objectName 由伺服器產生（UUID），仍做路徑檢查，避免 ../ 穿越到 uploads/ 之外。
+        Path base = uploadDir.toAbsolutePath().normalize();
+        Path target = base.resolve(objectName).normalize();
+        if (!target.startsWith(base) || target.equals(base)) {
+            throw new IllegalArgumentException("Invalid object name");
+        }
+        Files.createDirectories(base);
+        Files.write(target, bytes);
         return "/uploads/" + objectName;
     }
 }

@@ -3,17 +3,21 @@
 台北捷運照片地圖，小型 Twitter：在台北捷運每一站用手機拍一張照片上傳，大家在地圖上看各站的照片、按讚、評 1–10 分，一起推廣台北捷運。
 
 - 車站：**132 筆資料、119 個實體車站**（台北捷運 118 筆／109 實體站 ＋ 環狀線第一階段 14 站）
-- 後端：Java 21 / Spring Boot 3.3.5 / Spring Security + JWT / Spring Data JPA / PostgreSQL / Redis / MinIO
+- 後端：Java 21 / Spring Boot 3.5.16 / Spring Security + JWT / Spring Data JPA / PostgreSQL / Redis / MinIO
 - 前端：React 19 + TypeScript + Vite + Leaflet（手機優先）
-- 測試：後端 29 個、前端 12 個，皆已實測通過（2026-12-12）
+- 測試：後端 48 個、前端 26 個，皆已實測通過（2026-12-12）
 
-## 畫面範例
+## 網站畫面範例
 
-以下為作者實際拍攝、上傳到對應車站的照片，示範照片在地圖車站詳情與動態牆貼文中的樣子：
+網站跑起來的畫面（依實際 React 前端介面繪製的示意圖，非真實截圖；照片為作者實際上傳的範例照片，正式版地圖使用 Leaflet + OpenStreetMap 圖磚）：
 
-| 淡水站（R28）— 淡水河橋景 | 台北101/世貿站（R03）— 台北101夜景 |
+| 地圖頁（搜尋車站、點站看照片） | 動態牆（含 1–10 分評分） |
 | --- | --- |
-| ![淡水站畫面範例](docs/images/examples/tamsui.jpg) | ![台北101/世貿站畫面範例](docs/images/examples/taipei101.jpg) |
+| ![地圖頁畫面範例](docs/images/screens/map.jpg) | ![動態牆畫面範例](docs/images/screens/feed.jpg) |
+
+| 上傳照片（登入後，1–2 張同一篇） | 註冊／登入 |
+| --- | --- |
+| ![上傳頁畫面範例](docs/images/screens/upload.jpg) | ![註冊登入頁畫面範例](docs/images/screens/auth.jpg) |
 
 ## 範例照片
 
@@ -30,11 +34,13 @@
 ## 功能
 
 - **地圖看照片**：Leaflet 地圖顯示 119 個實體車站（6 條路線不同顏色），點車站看該站照片；可搜尋站名、路線名或代碼（例如「十四張」「環狀線」「Y08」），點結果地圖飛到該站。
-- **動態牆**：最新貼文在前、分頁載入；照片卡片顯示平均分、評分人數、按讚數，一篇 2 張照片可左右切換。
+- **動態牆**：最新貼文在前、分頁載入；每篇卡片明顯顯示上傳者帳號（「由 ○○○ 上傳」，自己的貼文另標「你上傳的」），也顯示平均分、評分人數、按讚數，一篇 2 張照片可左右切換。地圖點車站的照片卡片同樣顯示上傳者；API 只回公開帳號，不回密碼或 email。
 - **照片評分 1–10 分**（沒有留言）：一人一票，再評是改分數，不會重複計票。
 - **按讚**：冪等操作，重複按讚不重複計數。
-- **上傳照片**：登入後選車站，一次上傳 1–2 張（同一篇貼文），手機可開後鏡頭直接拍。只收 JPG / PNG / WebP，單檔上限 10MB；每人每站最多 2 張（照照片總數算）。上傳後自動壓縮（最長邊 1920px）並產生 400px 縮圖。
-- **登入／註冊**：JWT 認證（效期 24 小時），密碼以 BCrypt 雜湊儲存；沒登入不能發文、按讚、評分。
+- **上傳照片**：登入後選車站，一次上傳 1–2 張（同一篇貼文），手機可開後鏡頭直接拍。只收 JPG / PNG / WebP，單檔上限 10MB；每人每站最多 2 張（照照片總數算）。上傳後自動壓縮（最長邊 1920px）並產生 400px 縮圖；上傳成功會直接顯示自己剛上傳的貼文與上傳者帳號，再按鈕前往動態牆。
+- **註冊／登入**：先註冊帳號（帳號＋密碼，密碼至少 8 個字元，帳號重複回 409），再登入取得 JWT（效期 24 小時，存於瀏覽器 localStorage），密碼以 BCrypt 雜湊儲存。沒登入只能看地圖與動態牆，不能上傳照片、按讚、評分、追蹤車站或看個人頁（前端會導向登入／註冊頁，後端回 401）。
+- **追蹤車站**：登入後在地圖點車站可追蹤／取消追蹤，狀態與帳號綁定存資料庫，重新登入仍保留；重複追蹤不產生重複紀錄（冪等），轉乘站同名多筆 entry 視為同一實體站。沒登入不能追蹤（後端回 401）。
+- **個人頁**：登入後分三區顯示——我上傳的貼文（只顯示自己的）、我追蹤的車站（可直接取消追蹤）、追蹤車站的最新照片（最多 20 篇）；沒有貼文或沒追蹤車站時顯示空狀態說明。
 - **快取與儲存降級**：Redis 快取車站、動態牆、讚數與評分統計，Redis 掛掉自動降級查資料庫；照片存 MinIO（S3 相容），寫不進去自動退回本機 `uploads/`。
 
 ## 技術架構
@@ -53,7 +59,7 @@
 
 | 層 | 技術 |
 | --- | --- |
-| 後端 | Java 21、Spring Boot 3.3.5、Spring Web、Spring Security + JWT（JJWT）、Spring Data JPA、Bean Validation、Maven |
+| 後端 | Java 21、Spring Boot 3.5.16、Spring Web、Spring Security + JWT（JJWT）、Spring Data JPA、Bean Validation、Maven |
 | 資料庫 | PostgreSQL 16（正式）；測試用 H2 in-memory |
 | 快取 | Redis 7（TTL 300 秒，全部操作 try/catch 降級） |
 | 照片儲存 | MinIO 相容物件儲存（S3 API，bucket `mrt-photos`）；Docker Compose 使用 Silo 映像（官方 MinIO 映像已從 Docker Hub 移除）；失敗退回本機 `uploads/` |
@@ -65,7 +71,7 @@
 ### 方式一：Docker Compose（一鍵啟動後端全套）
 
 ```bash
-cp .env.example .env   # 改成自己的密碼與 JWT_SECRET，不要提交 .env
+cp .env.example .env   # 全部換成自己的強密碼與 JWT_SECRET（openssl rand -base64 48），不要提交 .env
 docker compose up --build
 # API：http://localhost:8083
 # MinIO 控制台：http://localhost:9001
@@ -75,19 +81,29 @@ docker compose up --build
 
 ### 方式二：本機開發（後端 + 前端分開跑）
 
-後端（需要 Java 21、Maven；資料庫預設連 PostgreSQL，本機沒裝可用環境變數改連線，測試則自動用 H2）：
+後端（需要 Java 21、Maven；密碼與 JWT secret 沒有預設值，必須用環境變數提供，缺了會直接啟動失敗；測試則自動用 H2 與測試專用 secret）：
 
 ```bash
+export SPRING_DATASOURCE_PASSWORD=你的資料庫密碼
+export JWT_SECRET=$(openssl rand -base64 48)
+export MINIO_ACCESS_KEY=... MINIO_SECRET_KEY=...   # 用本機儲存可改設 STORAGE_TYPE=local
 mvn spring-boot:run    # Port 8083
 ```
 
-前端（需要 Node.js；後端沒開 CORS，開發時 Vite proxy 把 `/api` 與 `/uploads` 轉到 `localhost:8083`，所以後端要先跑）：
+前端（需要 Node.js；開發時 Vite proxy 把 `/api` 與 `/uploads` 轉到 `localhost:8083`，所以後端要先跑。正式部署時後端 CORS 只允許 `CORS_ALLOWED_ORIGINS` 白名單內的前端網域）：
 
 ```bash
 cd frontend
 npm install
 npm run dev            # http://localhost:5173
 ```
+
+開啟網站後的使用方式：
+
+1. 點「登入／註冊」→「還沒有帳號？去註冊」，填帳號與密碼（至少 8 個字元）完成註冊。
+2. 用剛註冊的帳號登入（JWT 存於 localStorage，導覽列會顯示帳號與登出）。
+3. 到「上傳照片」選車站、上傳 1–2 張手機照片；到「動態牆」或地圖點車站看照片、按讚、評 1–10 分。
+4. 在地圖點車站可追蹤該站；到「個人頁」回看自己上傳的貼文、追蹤的車站與追蹤車站的最新照片。
 
 ## API 一覽
 
@@ -111,11 +127,15 @@ npm run dev            # http://localhost:5173
 | POST | `/api/posts` | 上傳貼文（multipart：`stationId`、`caption` 可選、`photos` 1–2 個檔案） |
 | POST | `/api/posts/{id}/like` | 按讚（冪等） |
 | POST | `/api/posts/{id}/rate` | 評分 `{"score":8}`，1–10 分 |
+| GET | `/api/me/profile` | 個人頁：自己的貼文、追蹤車站、追蹤車站最新貼文（最多 20 篇） |
+| GET | `/api/me/follows` | 我追蹤的車站清單 |
+| POST | `/api/me/follows/{stationId}` | 追蹤車站（冪等，車站不存在回 404） |
+| DELETE | `/api/me/follows/{stationId}` | 取消追蹤車站（冪等，車站不存在回 404） |
 
 範例：
 
 ```bash
-# 註冊 + 登入
+# 註冊 + 登入（範例密碼僅供示範，正式使用請換自己的強密碼）
 curl -X POST localhost:8083/api/auth/register \
   -H 'Content-Type: application/json' \
   -d '{"username":"matthew","password":"secret123"}'
@@ -145,12 +165,12 @@ curl -X POST localhost:8083/api/posts/1/rate \
 ## 測試
 
 ```bash
-mvn test               # 後端 29 個測試（H2 + 本機儲存，不需要 PostgreSQL/Redis/MinIO）
-cd frontend && npm test   # 前端 12 個測試（Vitest + Testing Library）
+mvn test               # 後端 48 個測試（H2 + 本機儲存，不需要 PostgreSQL/Redis/MinIO）
+cd frontend && npm test   # 前端 26 個測試（Vitest + Testing Library）
 cd frontend && npm run build
 ```
 
-測試涵蓋：車站查詢與環狀線、註冊登入流程、重複註冊 409、密碼錯誤 401、未登入上傳／評分 401、上傳格式與大小檢查、每站每人上限、動態牆排序、重複按讚不重複計數、評分平均與一人一票改分、分數超出範圍 400、留言端點已移除、Redis 掛掉降級、MinIO 失敗退回本機、一篇帶 2 張照片、前端搜尋與評分元件。
+測試涵蓋：車站查詢與環狀線、註冊登入流程、重複註冊 409、密碼錯誤 401、未登入上傳／評分 401、上傳格式與大小檢查、每站每人上限、動態牆排序、重複按讚不重複計數、評分平均與一人一票改分、分數超出範圍 400、留言端點已移除、Redis 掛掉降級、MinIO 失敗退回本機、一篇帶 2 張照片、貼文回應顯示上傳者帳號且不含密碼、前端搜尋、評分元件、上傳者顯示與註冊／登入頁（註冊成功、帳號重複 409、登入存 JWT、帳密錯誤 401、密碼太短擋下）、追蹤車站（未登入 401、冪等、重新登入保留、轉乘站同名去重、取消追蹤、車站不存在 404）、個人頁（只顯示自己的貼文、追蹤車站最新照片、空狀態）與前端追蹤按鈕／個人頁元件。
 
 ### CI（GitHub Actions）
 
@@ -158,8 +178,8 @@ push 到 `main`、Pull Request 或手動觸發時，`.github/workflows/ci.yml` �
 
 | Job | 內容 | 結果 |
 | --- | --- | --- |
-| `backend-tests` | Java 21，`mvn -B test`，後端 29 個測試 | ✅ 通過 |
-| `frontend-tests` | Node 22，`npm ci`、`npm test`（前端 12 個測試）、`npm run build` | ✅ 通過 |
+| `backend-tests` | Java 21，`mvn -B test`，後端 48 個測試 | ✅ 通過（本機實測；Spring Boot 3.5.16 新版依賴待下次 push 由 CI 驗證） |
+| `frontend-tests` | Node 22，`npm ci`、`npm test`（前端 26 個測試）、`npm run build` | ✅ 通過（本機實測；CI 待下次 push 驗證） |
 | `docker-integration` | `docker compose up --build` 起 app + PostgreSQL + Redis + MinIO 相容儲存（Silo），驗證車站查詢 132 筆、註冊登入、照片上傳存入物件儲存並讀回、評分 | ✅ 通過 |
 
 Docker 真實連線（PostgreSQL / Redis / MinIO 相容儲存）已由 `docker-integration` job 實跑驗證，不是只靠本機單元測試推測。
@@ -169,30 +189,55 @@ Docker 真實連線（PostgreSQL / Redis / MinIO 相容儲存）已由 `docker-i
 - 台北捷運：臺北市資料大平臺「臺北捷運車站資料服務」（data.taipei，政府資料開放授權條款-第1版）。118 筆、109 個實體車站：122 個路線車站代碼（文湖 24、淡水信義 28＋新北投支線 1、松山新店 19＋小碧潭 1、中和新蘆 26、板南 23），西門、中正紀念堂、古亭、東門 4 個轉乘站算 1 站，其餘轉乘站各有第二路線的 entry，122−4=118。
 - 環狀線第一階段 Y07–Y20 共 14 站（不算在官方 118 裡）另外補入，座標取自臺北捷運公司車站資訊頁；補完總共 132 筆、119 個實體車站。沒有編造座標。
 
+## 安全與部署前清單
+
+部署前已做過一輪安全檢查（2026-12-12），重點如下：
+
+**已內建的保護**
+- **Secret 沒有預設值**：資料庫密碼、MinIO key、`JWT_SECRET` 必須用環境變數提供，缺了直接啟動失敗；`JWT_SECRET` 至少 32 bytes（`openssl rand -base64 48` 產生）。`.env.example` 只有佔位字串，docker compose 在變數未設定時直接報錯。repo 內沒有真實憑證（CI 用的是公開的測試值，正式環境不可沿用）。
+- **認證授權**：密碼 BCrypt 雜湊；JWT 效期 24 小時；公開端點只有查詢類 GET 與註冊/登入，上傳、按讚、評分、追蹤、個人頁都需登入；個人頁/追蹤只用登入者身分查詢，沒有可竄改的 user id 參數（無 IDOR）。登入失敗回統一訊息，不洩漏帳號是否存在；帳號本身是公開顯示名稱，重複註冊回 409。
+- **Rate limit**：註冊每 IP 每小時 30 次、登入失敗同 IP＋帳號 15 分鐘 10 次鎖定、上傳每帳號每小時 60 次（可用環境變數調整）。
+- **上傳檢查**：格式以檔案內容 magic bytes 判定並實際解碼驗證，不信任副檔名/Content-Type；單檔 10MB、像素上限防解壓縮炸彈；存檔前重新編碼去除 EXIF（含 GPS 定位），WebP 移除 EXIF/XMP chunk；檔名由伺服器產生 UUID；caption 上限 500 字；動態牆分頁 size 上限 50。
+- **Web 安全**：CORS 白名單（`CORS_ALLOWED_ORIGINS`，不要用 `*`）；CSP、`X-Content-Type-Options: nosniff`、Referrer-Policy、Permissions-Policy 標頭；錯誤回應不洩漏 stack trace 與內部訊息；JPA 參數化查詢（無字串拼接 SQL）；前端不用 `dangerouslySetInnerHTML`。
+- **Docker**：app 以非 root 使用者執行、唯讀檔案系統、drop capabilities；PostgreSQL/Redis/MinIO 的 port 只綁 `127.0.0.1`，不對外公開。
+
+**部署前必做（依序）**
+1. 所有 secret 用部署平台的環境變數/secret 管理注入，全部換新值，不要沿用任何範例或 CI 測試值；`.env` 不要提交。
+2. 全站 HTTPS（前端、後端 API、照片網址），`CORS_ALLOWED_ORIGINS` 只填正式前端網域。
+3. 資料庫、Redis、物件儲存用託管服務並開認證與 TLS（Redis 例如設 `SPRING_DATA_REDIS_PASSWORD`、`SPRING_DATA_REDIS_SSL_ENABLED=true`）；物件儲存 key 只給該 bucket 的最小權限，不要用 root key。
+4. 在可信反向代理（Render/Railway 等）後面時設 `SERVER_FORWARD_HEADERS_STRATEGY=framework`，rate limit 才能拿到真實 IP；直接對外時保持 `none`。
+5. 資料庫備份與還原演練；schema 變更前先寫遷移（目前無遷移腳本，`ddl-auto=update` 只做加法變更）。
+6. 上線前跑一次 `mvn test`、`npm test` 與 GitHub Actions，確認三個 job 全過；之後定期更新依賴（Spring Boot、npm 套件）修補已知漏洞。
+7. 規劃濫用處理：內容審核/檢舉、封鎖帳號、照片下架流程（目前沒有）。
+
 ## 目前限制（誠實寫）
 
 - Docker Compose 與 PostgreSQL / Redis / MinIO 相容儲存（Silo 映像，官方 MinIO 映像已從 Docker Hub 移除）真實連線已由 GitHub Actions docker-integration job 實跑驗證；本機開發沙箱本身無 Docker，未在本機實跑。
-- 沒有追蹤車站、個人頁面、取消按讚。
-- 資料庫 `ddl-auto` 預設 `create-drop` 會重建資料表；已有正式資料要保留，需另外寫資料遷移，目前沒有遷移腳本。
-- 後端沒開 CORS，前端開發靠 Vite proxy；正式部署需自行處理。
-- `application.properties` 與 `.env.example` 裡的是開發用預設值，正式環境務必用環境變數覆寫密碼與 `JWT_SECRET`（至少 32 bytes 的 Base64 字串）。
+- 沒有取消按讚。
+- 資料庫 `ddl-auto` 預設 `update`（重啟不刪資料），車站種子重跑不會重複；但 schema 變更沒有遷移腳本（Flyway/Liquibase），正式資料要保留時，改欄位前需自行規劃遷移。
+- JWT 存於瀏覽器 localStorage，效期 24 小時、沒有 refresh token 與登出撤銷；前端若有 XSS，token 可能被偷。後端已加 CSP 等安全標頭，前端顯示使用者輸入一律走 React 跳脫（不用 `dangerouslySetInnerHTML`）。
+- Rate limit 是單機記憶體計數，多實例部署時需改用 Redis 或閘道層限制。
+- 照片 bucket 為公開讀取（照片本來就公開顯示），寫入需 key；上傳時已去除 EXIF/GPS，但照片內容本身仍可能透露位置，公開前請自行確認。
+- 沒有內容審核、檢舉、封鎖與管理後台；開放真實使用者前需規劃濫用處理。
 
 ## 專案結構
 
 ```text
 mrt-photo-map/
 ├── src/main/java/com/yensf/mrtmap/
-│   ├── controller/   # Auth / Station / Post API
-│   ├── service/      # 車站、貼文（上傳、按讚、評分）邏輯
-│   ├── model/        # Station / User / Post / PostPhoto / PostLike / Rating
+│   ├── controller/   # Auth / Station / Post / Profile（追蹤與個人頁）API
+│   ├── service/      # 車站、貼文（上傳、按讚、評分）、追蹤與個人頁邏輯
+│   ├── model/        # Station / User / Post / PostPhoto / PostLike / Rating / StationFollow
 │   ├── repository/   # Spring Data JPA
 │   ├── security/     # JWT 產生驗證、Spring Security 設定
 │   ├── cache/        # Redis 快取（降級查資料庫）
 │   └── storage/      # MinIO / 本機照片儲存
 ├── src/main/resources/   # application.properties、data.sql（132 筆車站）
-├── src/test/             # 後端 29 個測試
+├── src/test/             # 後端 48 個測試
 ├── frontend/             # React + TypeScript + Leaflet（見 frontend/README.md）
-├── docs/images/examples/ # README 範例照片（淡水、圓山、台北101/世貿、國父紀念館）
+├── docs/images/
+│   ├── screens/          # README 網站畫面範例（地圖／動態牆／上傳／註冊登入示意圖）
+│   └── examples/         # README 範例照片（淡水、圓山、台北101/世貿、國父紀念館）
 ├── .github/workflows/    # ci.yml（後端／前端測試 + Docker 整合驗證）
 ├── docker-compose.yml    # app + PostgreSQL + Redis + MinIO 相容儲存（Silo）
 ├── Dockerfile

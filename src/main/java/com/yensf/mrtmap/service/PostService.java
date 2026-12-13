@@ -41,8 +41,10 @@ import java.util.Set;
 /**
  * 貼文上傳、評分與查詢。
  * 上傳規則：一篇貼文帶 1-2 張照片（第 6 步），只收 JPG/PNG/WebP、單檔上限 10MB（手機拍照為主要情境）、車站須存在、每人每站最多 2 張（照照片總數算）。
- * 手機大圖上傳後會壓縮（最長邊超過 1920px 才縮小，JPG/PNG；WebP 由 ImageIO 讀不到故跳過）
- * 並產生 400px 寬縮圖供動態牆使用；讀不到圖片時跳過壓縮與縮圖，不影響上傳。
+ * 安全檢查（部署前強化）：格式以檔案內容 magic bytes 判定，不信任副檔名/Content-Type，
+ * JPG/PNG 必須能實際解碼且像素數有上限（防假圖片與解壓縮炸彈）；存檔前重新編碼，
+ * 去除 EXIF（含 GPS 定位）等 metadata，WebP 則移除 EXIF/XMP chunk。
+ * 手機大圖上傳後會壓縮（最長邊超過 1920px 才縮小）並產生 400px 寬縮圖供動態牆使用。
  * 第 3 步：照片預設存 MinIO（S3 兼容），MinIO 寫入失敗時退回本機 uploads/；
  * 讚數、評分統計與動態牆分頁快取在 Redis，Redis 壞了直接查資料庫。
  */
@@ -55,8 +57,11 @@ public class PostService {
     private static final int MAX_PHOTO_WIDTH = 1920;
     private static final int THUMBNAIL_WIDTH = 400;
 
-    private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of("image/jpeg", "image/png", "image/webp");
     private static final Set<String> ALLOWED_EXTENSIONS = Set.of("jpg", "jpeg", "png", "webp");
+    /** 解碼後像素上限（防解壓縮炸彈：小檔案解出超大圖耗盡記憶體）。 */
+    static final long MAX_PIXELS = 60_000_000L;
+    static final int MAX_CAPTION_LENGTH = 500;
+    static final int MAX_FEED_SIZE = 50;
 
     private final PostRepository postRepository;
     private final PostLikeRepository likeRepository;
@@ -102,10 +107,9 @@ public class PostService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "A post can have at most " + MAX_PHOTOS_PER_POST + " photos");
         }
-        // 先把每一張都驗證完（大小、格式），才開始存檔，避免存了一半才發現第二張不合格。
-        for (MultipartFile photo : photos) {
-            validatePhoto(photo);
-        }
+        String cleanCaption = validateCaption(caption);
+        // 先把每一張都驗證完（大小、內容格式、解碼），才開始存檔，避免存了一半才發現第二張不合格。
+        List<ValidatedPhoto> validated = photos.stream().map(PostService::validatePhoto).toList();
         // 每人每站最多 2 張，照照片總數算（一篇帶 2 張就用完額度）。
         if (postRepository.countPhotosByUserAndStation(user, station) + photos.size()
                 > MAX_PHOTOS_PER_USER_PER_STATION) {
@@ -113,8 +117,8 @@ public class PostService {
                     "Each user can upload at most 2 photos per station");
         }
 
-        Post post = new Post(user, station, caption);
-        for (MultipartFile photo : photos) {
+        Post post = new Post(user, station, cleanCaption);
+        for (ValidatedPhoto photo : validated) {
             storePhoto(post, photo);
         }
         post = postRepository.save(post);
@@ -122,49 +126,193 @@ public class PostService {
         return toResponse(post);
     }
 
-    /** 單張照片檢查：非空、單檔上限 10MB、只收 JPG/PNG/WebP。 */
-    private static void validatePhoto(MultipartFile photo) {
+    /** caption 長度上限 500 字；空白視為未填。顯示端由 React 跳脫，不做 HTML 過濾。 */
+    private static String validateCaption(String caption) {
+        if (caption == null || caption.isBlank()) {
+            return null;
+        }
+        String trimmed = caption.trim();
+        if (trimmed.length() > MAX_CAPTION_LENGTH) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Caption must be at most " + MAX_CAPTION_LENGTH + " characters");
+        }
+        return trimmed;
+    }
+
+    /** 已驗證的照片：格式由內容判定，image 為解碼結果（WebP 為 null，ImageIO 不支援）。 */
+    record ValidatedPhoto(byte[] bytes, String format, String contentType, BufferedImage image) {
+    }
+
+    /**
+     * 單張照片檢查：非空、單檔上限 10MB、內容必須真的是 JPG/PNG/WebP。
+     * 格式看 magic bytes，不信任副檔名與 Content-Type（兩者與內容不符時拒絕），
+     * 避免把 HTML/腳本改名成 .jpg 上傳後被公開儲存以錯誤型別提供。
+     */
+    private static ValidatedPhoto validatePhoto(MultipartFile photo) {
         if (photo == null || photo.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Photo file is required");
         }
         if (photo.getSize() > MAX_FILE_SIZE) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Photo must be at most 10MB");
         }
-        String extension = extensionOf(photo.getOriginalFilename());
-        String contentType = photo.getContentType();
-        boolean typeOk = contentType != null && ALLOWED_CONTENT_TYPES.contains(contentType.toLowerCase());
-        boolean extOk = extension != null && ALLOWED_EXTENSIONS.contains(extension);
-        if (!typeOk && !extOk) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Only JPG, PNG and WebP photos are allowed");
-        }
-    }
-
-    /** 壓縮、產生縮圖、存檔，把一張照片掛到貼文上（順序照呼叫先後）。 */
-    private void storePhoto(Post post, MultipartFile photo) {
-        String extension = extensionOf(photo.getOriginalFilename());
-        String contentType = photo.getContentType();
         byte[] bytes;
         try {
             bytes = photo.getBytes();
         } catch (IOException e) {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to read photo");
         }
-        String format = extension == null ? "jpg" : (extension.equals("jpeg") ? "jpg" : extension);
-        String contentTypeOrDefault = contentType != null ? contentType : "image/jpeg";
+        String format = sniffFormat(bytes);
+        if (format == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Only JPG, PNG and WebP photos are allowed");
+        }
+        String extension = extensionOf(photo.getOriginalFilename());
+        if (extension != null && ALLOWED_EXTENSIONS.contains(extension)
+                && !extensionMatchesFormat(extension, format)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Photo content does not match its file extension");
+        }
+        String contentType = switch (format) {
+            case "jpg" -> "image/jpeg";
+            case "png" -> "image/png";
+            default -> "image/webp";
+        };
+        String declared = photo.getContentType();
+        if (declared != null && !declared.isBlank()
+                && !declared.equalsIgnoreCase(contentType)
+                && !declared.equalsIgnoreCase("application/octet-stream")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Photo content does not match its content type");
+        }
+        BufferedImage image = format.equals("webp") ? null : decodeChecked(bytes);
+        return new ValidatedPhoto(bytes, format, contentType, image);
+    }
 
-        // 壓縮原圖並產生縮圖；失敗（例如測試用的假圖片檔頭）時用原圖，不影響上傳。
-        byte[] mainBytes = compress(bytes, MAX_PHOTO_WIDTH, format);
-        byte[] thumbBytes = thumbnail(bytes, format);
+    private static boolean extensionMatchesFormat(String extension, String format) {
+        return extension.equals(format) || (extension.equals("jpeg") && format.equals("jpg"));
+    }
 
-        String storedName = java.util.UUID.randomUUID() + "." + format;
-        String photoUrl = storeWithFallback(storedName, mainBytes, contentTypeOrDefault);
+    /** 以 magic bytes 判定格式：JPEG FF D8 FF、PNG 89 50 4E 47、WebP RIFF....WEBP。 */
+    static String sniffFormat(byte[] bytes) {
+        if (bytes.length >= 3
+                && (bytes[0] & 0xFF) == 0xFF && (bytes[1] & 0xFF) == 0xD8 && (bytes[2] & 0xFF) == 0xFF) {
+            return "jpg";
+        }
+        if (bytes.length >= 8
+                && (bytes[0] & 0xFF) == 0x89 && bytes[1] == 'P' && bytes[2] == 'N' && bytes[3] == 'G'
+                && (bytes[4] & 0xFF) == 0x0D && (bytes[5] & 0xFF) == 0x0A
+                && (bytes[6] & 0xFF) == 0x1A && (bytes[7] & 0xFF) == 0x0A) {
+            return "png";
+        }
+        if (bytes.length >= 12
+                && bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F'
+                && bytes[8] == 'W' && bytes[9] == 'E' && bytes[10] == 'B' && bytes[11] == 'P') {
+            return "webp";
+        }
+        return null;
+    }
+
+    /** 先讀尺寸檢查像素上限，再實際解碼；解不出來（假圖片）回 400。 */
+    private static BufferedImage decodeChecked(byte[] bytes) {
+        try (var input = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
+            if (input == null) {
+                throw badPhoto();
+            }
+            var readers = ImageIO.getImageReaders(input);
+            if (!readers.hasNext()) {
+                throw badPhoto();
+            }
+            var reader = readers.next();
+            try {
+                reader.setInput(input);
+                long pixels = (long) reader.getWidth(0) * reader.getHeight(0);
+                if (pixels <= 0 || pixels > MAX_PIXELS) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Photo dimensions are too large");
+                }
+                BufferedImage image = reader.read(0);
+                if (image == null) {
+                    throw badPhoto();
+                }
+                return image;
+            } finally {
+                reader.dispose();
+            }
+        } catch (ResponseStatusException e) {
+            throw e;
+        } catch (Exception e) {
+            throw badPhoto();
+        }
+    }
+
+    private static ResponseStatusException badPhoto() {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, "Photo file is not a valid image");
+    }
+
+    /**
+     * 重新編碼後存檔：JPG/PNG 一律重新編碼（去除 EXIF/GPS 等 metadata，順便縮小大圖），
+     * WebP 移除 EXIF/XMP chunk。檔名由伺服器產生 UUID，不使用原始檔名。
+     */
+    private void storePhoto(Post post, ValidatedPhoto photo) {
+        byte[] mainBytes;
+        byte[] thumbBytes = null;
+        if (photo.format().equals("webp")) {
+            mainBytes = stripWebpMetadata(photo.bytes());
+        } else {
+            try {
+                BufferedImage image = photo.image();
+                BufferedImage main = image.getWidth() > MAX_PHOTO_WIDTH
+                        ? resize(image, MAX_PHOTO_WIDTH) : image;
+                mainBytes = writeImage(main, photo.format());
+                thumbBytes = writeImage(resize(image, THUMBNAIL_WIDTH), photo.format());
+            } catch (IOException e) {
+                throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to process photo");
+            }
+        }
+        String storedName = java.util.UUID.randomUUID() + "." + photo.format();
+        String photoUrl = storeWithFallback(storedName, mainBytes, photo.contentType());
         String thumbnailUrl = null;
         if (thumbBytes != null) {
             String base = storedName.substring(0, storedName.lastIndexOf('.'));
-            thumbnailUrl = storeWithFallback(base + "-thumb." + format, thumbBytes, contentTypeOrDefault);
+            thumbnailUrl = storeWithFallback(base + "-thumb." + photo.format(), thumbBytes, photo.contentType());
         }
         post.addPhoto(storedName, photoUrl, thumbnailUrl);
+    }
+
+    /** 移除 WebP 的 EXIF / XMP chunk（可能含 GPS 定位），並清掉 VP8X 對應旗標。 */
+    public static byte[] stripWebpMetadata(byte[] bytes) {
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            out.write(bytes, 0, 12); // RIFF + size（稍後修正）+ WEBP
+            int offset = 12;
+            while (offset + 8 <= bytes.length) {
+                String type = new String(bytes, offset, 4, java.nio.charset.StandardCharsets.US_ASCII);
+                long chunkSize = (bytes[offset + 4] & 0xFFL)
+                        | ((bytes[offset + 5] & 0xFFL) << 8)
+                        | ((bytes[offset + 6] & 0xFFL) << 16)
+                        | ((bytes[offset + 7] & 0xFFL) << 24);
+                int total = (int) (8 + chunkSize + (chunkSize % 2));
+                if (offset + total > bytes.length) {
+                    return bytes; // 結構異常就不動原檔，避免存出損壞檔案
+                }
+                if (!type.equals("EXIF") && !type.equals("XMP ")) {
+                    byte[] chunk = java.util.Arrays.copyOfRange(bytes, offset, offset + total);
+                    if (type.equals("VP8X") && chunk.length > 8) {
+                        chunk[8] &= ~(0x08 | 0x04); // 清除 EXIF / XMP 旗標
+                    }
+                    out.write(chunk);
+                }
+                offset += total;
+            }
+            byte[] result = out.toByteArray();
+            int riffSize = result.length - 8;
+            result[4] = (byte) riffSize;
+            result[5] = (byte) (riffSize >> 8);
+            result[6] = (byte) (riffSize >> 16);
+            result[7] = (byte) (riffSize >> 24);
+            return result;
+        } catch (Exception e) {
+            return bytes;
+        }
     }
 
     /**
@@ -265,6 +413,10 @@ public class PostService {
 
     @Transactional(readOnly = true)
     public Page<PostResponse> feed(int page, int size) {
+        if (page < 0 || size < 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid page or size");
+        }
+        size = Math.min(size, MAX_FEED_SIZE);
         String key = "feed:page:" + page + ":size:" + size;
         String cached = cache.get(key);
         if (cached != null) {
@@ -317,44 +469,24 @@ public class PostService {
         return ext.isBlank() ? null : ext;
     }
 
-    /**
-     * 壓縮：JPG/PNG 才處理（WebP 標準 ImageIO 讀不到，直接回原圖）。
-     * 最長邊超過上限才縮小，否則回原圖；讀不到圖片時也回原圖，不影響上傳。
-     */
-    private static byte[] compress(byte[] bytes, int maxWidth, String format) {
-        if (format.equals("webp")) {
-            return bytes;
-        }
-        try {
-            BufferedImage original = ImageIO.read(new ByteArrayInputStream(bytes));
-            if (original == null || original.getWidth() <= maxWidth) {
-                return bytes;
-            }
-            return writeImage(resize(original, maxWidth), format);
-        } catch (Exception e) {
-            return bytes;
-        }
-    }
-
-    /** 縮圖 400px 寬；WebP 或讀不到圖片時回 null。 */
-    private static byte[] thumbnail(byte[] bytes, String format) {
-        if (format.equals("webp")) {
-            return null;
-        }
-        try {
-            BufferedImage original = ImageIO.read(new ByteArrayInputStream(bytes));
-            if (original == null) {
-                return null;
-            }
-            return writeImage(resize(original, THUMBNAIL_WIDTH), format);
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
     private static byte[] writeImage(BufferedImage image, String format) throws IOException {
+        BufferedImage toWrite = image;
+        if (format.equals("jpg") && image.getColorModel().hasAlpha()) {
+            // JPEG 不支援透明度，先轉 RGB（白底）再寫，否則 ImageIO 會寫出空檔。
+            toWrite = new BufferedImage(image.getWidth(), image.getHeight(), BufferedImage.TYPE_INT_RGB);
+            Graphics2D g = toWrite.createGraphics();
+            try {
+                g.setColor(java.awt.Color.WHITE);
+                g.fillRect(0, 0, image.getWidth(), image.getHeight());
+                g.drawImage(image, 0, 0, null);
+            } finally {
+                g.dispose();
+            }
+        }
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        ImageIO.write(image, format, out);
+        if (!ImageIO.write(toWrite, format, out)) {
+            throw new IOException("No ImageIO writer for format " + format);
+        }
         return out.toByteArray();
     }
 

@@ -8,6 +8,10 @@ RUN mvn -B -DskipTests package
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app
-COPY --from=build /app/target/*.jar app.jar
+# 非 root 執行；uploads 備援目錄給 app 使用者寫入
+RUN groupadd --system app && useradd --system --gid app --home-dir /app app \
+    && mkdir -p /app/uploads && chown -R app:app /app
+COPY --from=build --chown=app:app /app/target/*.jar app.jar
+USER app
 EXPOSE 8083
 ENTRYPOINT ["java", "-jar", "app.jar"]

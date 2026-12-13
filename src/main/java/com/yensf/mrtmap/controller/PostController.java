@@ -6,6 +6,7 @@ import com.yensf.mrtmap.dto.Dtos.PostResponse;
 import com.yensf.mrtmap.dto.Dtos.RateRequest;
 import com.yensf.mrtmap.dto.Dtos.RatingResponse;
 import com.yensf.mrtmap.dto.Dtos.RatingSummary;
+import com.yensf.mrtmap.security.RateLimiter;
 import com.yensf.mrtmap.service.PostService;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
@@ -33,9 +34,11 @@ import java.util.List;
 public class PostController {
 
     private final PostService postService;
+    private final RateLimiter rateLimiter;
 
-    public PostController(PostService postService) {
+    public PostController(PostService postService, RateLimiter rateLimiter) {
         this.postService = postService;
+        this.rateLimiter = rateLimiter;
     }
 
     /**
@@ -49,6 +52,10 @@ public class PostController {
                                    @RequestParam(required = false) String caption,
                                    @RequestParam(value = "photos", required = false) List<MultipartFile> photos,
                                    @RequestParam(value = "photo", required = false) MultipartFile photo) {
+        if (!rateLimiter.tryUpload(authentication.getName())) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    HttpStatus.TOO_MANY_REQUESTS, "Too many uploads, try again later");
+        }
         List<MultipartFile> files = new java.util.ArrayList<>();
         if (photos != null) {
             files.addAll(photos);

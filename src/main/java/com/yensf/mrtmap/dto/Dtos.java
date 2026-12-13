@@ -2,9 +2,12 @@ package com.yensf.mrtmap.dto;
 
 import com.yensf.mrtmap.model.Post;
 import com.yensf.mrtmap.model.Rating;
+import com.yensf.mrtmap.model.Station;
+import com.yensf.mrtmap.model.StationFollow;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
@@ -12,8 +15,11 @@ import java.time.Instant;
 public class Dtos {
 
     public record AuthRequest(
-            @NotBlank String username,
-            @NotBlank @Size(min = 6, message = "password must be at least 6 characters") String password) {
+            @NotBlank @Size(min = 3, max = 30, message = "username must be 3-30 characters")
+            @Pattern(regexp = "^[^\\s\\p{C}]+$", message = "username must not contain whitespace or control characters")
+            String username,
+            // 上限 72：BCrypt 只處理前 72 bytes，超過的部分等於沒設，明確擋下避免誤解。
+            @NotBlank @Size(min = 8, max = 72, message = "password must be 8-72 characters") String password) {
     }
 
     public record AuthResponse(String token, String username) {
@@ -88,6 +94,35 @@ public class Dtos {
                     averageRating,
                     ratingCount);
         }
+    }
+
+    /** 追蹤車站狀態（追蹤／取消追蹤回應）。 */
+    public record StationFollowResponse(Long stationId, String stationName, String code, String line,
+                                        boolean following) {
+        public static StationFollowResponse of(Station station, boolean following) {
+            return new StationFollowResponse(station.getId(), station.getName(), station.getCode(),
+                    station.getLine(), following);
+        }
+    }
+
+    /** 已追蹤的車站（個人頁與追蹤清單用）。 */
+    public record FollowedStationResponse(Long stationId, String stationName, String code, String line,
+                                          Instant followedAt) {
+        public static FollowedStationResponse of(StationFollow follow) {
+            Station station = follow.getStation();
+            return new FollowedStationResponse(station.getId(), station.getName(), station.getCode(),
+                    station.getLine(), follow.getCreatedAt());
+        }
+    }
+
+    /**
+     * 個人頁：只含登入者自己的貼文、追蹤的車站、追蹤車站的最新貼文。
+     * 不含其他使用者的非公開資料（貼文本身是公開的，上傳者帳號照常顯示）。
+     */
+    public record ProfileResponse(String username,
+                                  java.util.List<PostResponse> myPosts,
+                                  java.util.List<FollowedStationResponse> followedStations,
+                                  java.util.List<PostResponse> followedStationPosts) {
     }
 
     /** 公開的評分統計：平均分（無人評分時為 null）與評分人數。 */

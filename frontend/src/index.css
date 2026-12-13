@@ -123,6 +123,37 @@ button.active {
   padding: 12px;
 }
 
+.post-author {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  margin-bottom: 6px;
+}
+
+.post-author-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #1d5fa8;
+  color: #fff;
+  font-weight: bold;
+  flex: none;
+}
+
+.post-author-mine {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e6f2e6;
+  color: #27632a;
+  font-size: 12px;
+  font-weight: bold;
+}
+
 .post-meta {
   font-size: 14px;
 }
@@ -278,4 +309,47 @@ button.active {
   padding: 2px 12px;
   font-size: 18px;
   line-height: 1.4;
+}
+
+.follow-button.following {
+  background: #fff3cd;
+  border-color: #c9a227;
+}
+
+.profile-section {
+  margin-top: 24px;
+}
+
+.profile-section h3 {
+  font-size: 18px;
+  margin-bottom: 8px;
+}
+
+.empty-state {
+  color: #666;
+  background: #fff;
+  border: 1px dashed #ccc;
+  border-radius: 12px;
+  padding: 16px;
+}
+
+.followed-stations {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.followed-stations li {
+  background: #fff;
+  border: 1px solid #e0e0e0;
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+.followed-stations li span {
+  color: #666;
+  font-size: 14px;
 }
