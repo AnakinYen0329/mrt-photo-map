@@ -28,4 +28,14 @@ public class LocalPhotoStorage implements PhotoStorage {
         Files.write(target, bytes);
         return "/uploads/" + objectName;
     }
+
+    @Override
+    public void delete(String objectName) throws Exception {
+        Path base = uploadDir.toAbsolutePath().normalize();
+        Path target = base.resolve(objectName).normalize();
+        if (!target.startsWith(base) || target.equals(base)) {
+            throw new IllegalArgumentException("Invalid object name");
+        }
+        Files.deleteIfExists(target);
+    }
 }

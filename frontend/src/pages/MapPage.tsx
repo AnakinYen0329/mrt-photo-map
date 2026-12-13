@@ -84,6 +84,10 @@ export default function MapPage({ onNeedLogin }: Props) {
     setPosts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)))
   }
 
+  function removePost(postId: number) {
+    setPosts((prev) => prev.filter((p) => p.id !== postId))
+  }
+
   if (loading) return <p>載入車站中…</p>
   if (error) return <p className="error">{error}</p>
 
@@ -171,7 +175,7 @@ export default function MapPage({ onNeedLogin }: Props) {
           {postsError && <p className="error">{postsError}</p>}
           {!postsLoading && !postsError && posts.length === 0 && <p>這站還沒有人上傳照片，快來當第一個！</p>}
           {posts.map((p) => (
-            <PostCard key={p.id} post={p} onChanged={updatePost} onNeedLogin={onNeedLogin} />
+            <PostCard key={p.id} post={p} onChanged={updatePost} onNeedLogin={onNeedLogin} onDeleted={removePost} />
           ))}
         </section>
       )}

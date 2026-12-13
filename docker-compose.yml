@@ -1,8 +1,9 @@
-# 捷運拍照地圖一鍵啟動：app + PostgreSQL 16 + Redis 7 + MinIO
+# 捷運拍照地圖一鍵啟動完整網站：frontend + app + PostgreSQL 16 + Redis 7 + MinIO 相容儲存
 # 用法：cp .env.example .env（全部換成自己的強密碼與 JWT_SECRET）後 docker compose up --build
 # 安全：密碼/密鑰沒有預設值，.env 沒設定時 compose 直接報錯；資料庫/Redis/MinIO 的 port
 # 只綁 127.0.0.1（本機開發用），不要改成對外公開，正式部署請用託管服務＋TLS。
-# 啟動後：API http://localhost:8083 ，MinIO 控制台 http://localhost:9001
+# 啟動後：網站 http://localhost:5173（demo 帳號 demo / demo1234，含 4 張範例照片）、
+# API http://localhost:8083、Swagger http://localhost:5173/swagger-ui.html、MinIO 控制台 http://localhost:9001
 services:
   app:
     build: .
@@ -35,6 +36,11 @@ services:
       MAIL_FROM: ${MAIL_FROM:-}
       FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost:5173}
       MAIL_LOG_LINKS: ${MAIL_LOG_LINKS:-false}
+      # 管理員審核：填自己的帳號（先註冊該帳號），該帳號登入後看得到審核頁；留空無管理員。
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-}
+      # demo 種子：本機一鍵重現預設開啟（demo/demo1234 + 4 張範例照）；
+      # 對外公開部署務必設 DEMO_SEED_ENABLED=false，不要留已知密碼帳號。
+      DEMO_SEED_ENABLED: ${DEMO_SEED_ENABLED:-true}
     depends_on:
       postgres:
         condition: service_healthy
@@ -45,6 +51,13 @@ services:
     volumes:
       # MinIO 寫入失敗時的本機備援目錄
       - ./uploads:/app/uploads
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - app
 
   postgres:
     image: postgres:16

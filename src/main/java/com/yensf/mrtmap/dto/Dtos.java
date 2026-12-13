@@ -51,9 +51,9 @@ public class Dtos {
     public record UserResponse(Long id, String username, String email, boolean emailVerified) {
     }
 
-    /** GET /api/auth/me 回應。 */
+    /** GET /api/auth/me 回應。admin 表示是否為 ADMIN_USERNAME 指定的管理員（前端顯示審核頁用）。 */
     public record MeResponse(Long id, String username, String email, boolean emailVerified,
-                             Instant createdAt) {
+                             Instant createdAt, boolean admin) {
     }
 
     /** refresh / logout 請求。token 空白時 refresh 回 401、logout 冪等回 204。 */
@@ -123,9 +123,15 @@ public class Dtos {
             long likeCount,
             Double averageRating,
             long ratingCount,
-            Instant createdAt) {
+            Instant createdAt,
+            // 階段二：是否被審核隱藏（公開清單不會出現，作者個人頁/管理頁看得到）、
+            // 目前登入者是否已按讚與給過的分數（未登入 likedByMe=false、myScore=null）。
+            boolean hidden,
+            boolean likedByMe,
+            Integer myScore) {
 
-        public static PostResponse of(Post post, long likeCount, Double averageRating, long ratingCount) {
+        public static PostResponse of(Post post, long likeCount, Double averageRating, long ratingCount,
+                                      boolean likedByMe, Integer myScore) {
             java.util.List<PhotoResponse> photos = post.getPhotos().stream()
                     .map(p -> new PhotoResponse(p.getPhotoUrl(), p.getThumbnailUrl()))
                     .toList();
@@ -142,8 +148,44 @@ public class Dtos {
                     likeCount,
                     averageRating,
                     ratingCount,
-                    post.getCreatedAt());
+                    post.getCreatedAt(),
+                    post.isHidden(),
+                    likedByMe,
+                    myScore);
         }
+    }
+
+    /** 編輯貼文說明（限作者）：caption 可為 null/空白（清空），上限 500 字。 */
+    public record UpdateCaptionRequest(
+            @Size(max = 500, message = "caption must be at most 500 characters") String caption) {
+    }
+
+    /** 檢舉貼文：reason 為 SPAM / INAPPROPRIATE / COPYRIGHT / OTHER，details 可選。 */
+    public record ReportRequest(
+            @NotBlank @Pattern(regexp = "SPAM|INAPPROPRIATE|COPYRIGHT|OTHER",
+                    message = "reason must be SPAM, INAPPROPRIATE, COPYRIGHT or OTHER") String reason,
+            @Size(max = 500, message = "details must be at most 500 characters") String details) {
+    }
+
+    /** 檢舉回應：目前檢舉總數與貼文是否已被自動隱藏。 */
+    public record ReportResponse(Long postId, long reportCount, boolean hidden) {
+    }
+
+    /** 管理員審核清單的一筆檢舉（含貼文摘要，管理員不用再查一次）。 */
+    public record AdminReportResponse(
+            Long reportId,
+            Long postId,
+            String authorUsername,
+            String stationName,
+            String caption,
+            String photoUrl,
+            String reporterUsername,
+            String reason,
+            String details,
+            String status,
+            long reportCount,
+            boolean postHidden,
+            Instant createdAt) {
     }
 
     public record LikeResponse(Long postId, boolean liked, long likeCount) {

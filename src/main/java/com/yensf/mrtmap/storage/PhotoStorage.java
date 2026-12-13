@@ -14,4 +14,12 @@ public interface PhotoStorage {
      * @param contentType 例如 image/jpeg
      */
     String store(String objectName, byte[] bytes, String contentType) throws Exception;
+
+    /**
+     * 刪一張照片（刪貼文時連同物件一起刪，避免 R2/MinIO 留孤兒檔案）。
+     * 物件不存在視為成功（冪等）；實作失敗拋例外，由呼叫端 best-effort 處理。
+     */
+    default void delete(String objectName) throws Exception {
+        // 預設不做事（測試替身用）；正式實作（MinIO/本機）皆覆寫真正刪除。
+    }
 }

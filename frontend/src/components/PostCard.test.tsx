@@ -95,3 +95,79 @@ describe('PostCard 評分', () => {
     expect(screen.getByText('1 / 2')).toBeInTheDocument()
   })
 })
+
+describe('PostCard 階段二（編輯/刪除/檢舉/取消按讚）', () => {
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+    clearSession()
+  })
+
+  it('自己的貼文可編輯說明', async () => {
+    setSession('test-token', 'matthew')
+    const onChanged = vi.fn()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({ ...post, caption: '改好的說明' }),
+      })),
+    )
+    render(<PostCard post={post} onChanged={onChanged} onNeedLogin={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: '編輯說明' }))
+    fireEvent.change(screen.getByLabelText(/貼文說明/), { target: { value: '改好的說明' } })
+    fireEvent.click(screen.getByRole('button', { name: '儲存說明' }))
+    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
+    expect(onChanged.mock.calls[0][0]).toMatchObject({ caption: '改好的說明' })
+  })
+
+  it('自己的貼文可刪除，通知上層移除', async () => {
+    setSession('test-token', 'matthew')
+    const onDeleted = vi.fn()
+    vi.stubGlobal('confirm', vi.fn(() => true))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: true, status: 204, json: async () => ({}) })),
+    )
+    render(<PostCard post={post} onChanged={vi.fn()} onNeedLogin={vi.fn()} onDeleted={onDeleted} />)
+    fireEvent.click(screen.getByRole('button', { name: '刪除貼文' }))
+    await waitFor(() => expect(onDeleted).toHaveBeenCalledWith(7))
+  })
+
+  it('別人的貼文可檢舉，自己的沒有檢舉按鈕', async () => {
+    setSession('test-token', 'someone-else')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({ postId: 7, reportCount: 1, hidden: false }),
+      })),
+    )
+    render(<PostCard post={post} onChanged={vi.fn()} onNeedLogin={vi.fn()} />)
+    expect(screen.queryByRole('button', { name: '刪除貼文' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '檢舉' }))
+    fireEvent.click(screen.getByRole('button', { name: '送出檢舉' }))
+    expect(await screen.findByText(/已檢舉/)).toBeInTheDocument()
+  })
+
+  it('已按讚顯示「已按讚」，再按取消', async () => {
+    setSession('test-token', 'someone-else')
+    const onChanged = vi.fn()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({ postId: 7, liked: false, likeCount: 2 }),
+      })),
+    )
+    render(
+      <PostCard post={{ ...post, likedByMe: true }} onChanged={onChanged} onNeedLogin={vi.fn()} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: '取消按讚' }))
+    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
+    expect(onChanged.mock.calls[0][0]).toMatchObject({ likeCount: 2, likedByMe: false })
+  })
+})

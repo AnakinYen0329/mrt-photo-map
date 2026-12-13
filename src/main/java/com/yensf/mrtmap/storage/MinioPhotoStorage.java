@@ -4,6 +4,7 @@ import io.minio.BucketExistsArgs;
 import io.minio.MakeBucketArgs;
 import io.minio.MinioClient;
 import io.minio.PutObjectArgs;
+import io.minio.RemoveObjectArgs;
 import io.minio.SetBucketPolicyArgs;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -63,6 +64,15 @@ public class MinioPhotoStorage implements PhotoStorage {
                 .contentType(contentType)
                 .build());
         return publicUrl + "/" + objectName;
+    }
+
+    @Override
+    public void delete(String objectName) throws Exception {
+        // S3 DeleteObject 本身冪等：物件不存在也回成功。
+        minioClient.removeObject(RemoveObjectArgs.builder()
+                .bucket(bucket)
+                .object(objectName)
+                .build());
     }
 
     /**

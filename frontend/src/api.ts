@@ -19,9 +19,15 @@
 //   GET  /api/stations                            -> Station[]（132 筆，119 個實體站；官方台北捷運 118 筆不含環狀線，另加環狀線 14 筆）
 //   GET  /api/stations/{id}                       -> Station，查不到 404
 //   GET  /api/stations/{id}/posts                 -> Post[]，最新在前
-//   GET  /api/feed?page=0&size=20                 -> {content, page, size, totalElements, totalPages}
+//   GET  /api/feed?page=0&size=20&sort=latest|top|likes -> {content, page, size, totalElements, totalPages}
 //   POST /api/posts  (需登入，multipart: stationId, caption?, photos x1；舊欄位 photo 仍相容) -> 201 Post
-//   POST /api/posts/{id}/like  (需登入，冪等)     -> {postId, liked, likeCount}
+//   PATCH /api/posts/{id}      (需登入，限作者)   -> Post（編輯說明）
+//   DELETE /api/posts/{id}     (需登入，限作者)   -> 204（刪貼文連照片物件）
+//   POST /api/posts/{id}/like  (需登入，toggle)   -> {postId, liked, likeCount}
+//   DELETE /api/posts/{id}/like (需登入，冪等)    -> {postId, liked:false, likeCount}
+//   POST /api/posts/{id}/report (需登入) {reason, details?} -> {postId, reportCount, hidden}，重複檢舉 409、達 3 人自動隱藏
+//   GET  /api/admin/reports    (管理員)           -> AdminReport[]，非管理員 403
+//   POST /api/admin/posts/{id}/hide|restore (管理員) -> Post
 //   POST /api/posts/{id}/rate  (需登入，{score: 1-10}) -> {postId, username, score, averageRating, ratingCount}
 //   GET  /api/posts/{id}/ratings                 -> {postId, averageRating, ratingCount}
 //   GET  /api/me/profile        (需登入)          -> {username, myPosts, followedStations, followedStationPosts}
@@ -52,6 +58,36 @@ export interface Post {
   likeCount: number
   averageRating: number | null
   ratingCount: number
+  createdAt: string
+  /** 階段二：被審核隱藏（公開清單不出現，作者個人頁看得到）。 */
+  hidden?: boolean
+  /** 目前登入者是否已按讚。 */
+  likedByMe?: boolean
+  /** 目前登入者給過的分數，沒評過 null。 */
+  myScore?: number | null
+}
+
+export type FeedSort = 'latest' | 'top' | 'likes'
+
+export interface ReportResponse {
+  postId: number
+  reportCount: number
+  hidden: boolean
+}
+
+export interface AdminReport {
+  reportId: number
+  postId: number
+  authorUsername: string
+  stationName: string
+  caption: string | null
+  photoUrl: string | null
+  reporterUsername: string
+  reason: string
+  details: string | null
+  status: string
+  reportCount: number
+  postHidden: boolean
   createdAt: string
 }
 
@@ -130,6 +166,8 @@ export interface LoginResponse {
 
 export interface MeResponse extends AuthUser {
   createdAt: string
+  /** 是否為 ADMIN_USERNAME 指定的管理員（顯示審核頁用）。 */
+  admin?: boolean
 }
 
 export interface MessageResponse {
@@ -212,11 +250,31 @@ export function clearSession(): void {
 // 後端 CORS_ALLOWED_ORIGINS 需包含前端網域；未設定時走同源相對路徑（開發 Vite proxy）。
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
 
+// 後端免費方案休眠喚醒約需 1 分鐘：請求超過 3 秒就通知 App 顯示「伺服器喚醒中」提示，
+// 完成（成功或失敗）再通知收起。用 window 事件避免 api.ts 與 React 元件耦合。
+let slowRequestCount = 0
+
+function notifySlowRequest(delta: number) {
+  slowRequestCount = Math.max(0, slowRequestCount + delta)
+  window.dispatchEvent(new CustomEvent('mrt:api-slow', { detail: slowRequestCount > 0 }))
+}
+
 async function rawRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = { ...(init.headers as Record<string, string>) }
   const token = getToken()
   if (token) headers['Authorization'] = `Bearer ${token}`
-  const res = await fetch(`${API_BASE_URL}${path}`, { ...init, headers })
+  let slowNotified = false
+  const slowTimer = window.setTimeout(() => {
+    slowNotified = true
+    notifySlowRequest(1)
+  }, 3000)
+  let res: Response
+  try {
+    res = await fetch(`${API_BASE_URL}${path}`, { ...init, headers })
+  } finally {
+    window.clearTimeout(slowTimer)
+    if (slowNotified) notifySlowRequest(-1)
+  }
   if (!res.ok) {
     let message = `請求失敗（${res.status}）`
     try {
@@ -290,8 +348,8 @@ export function listStations(): Promise<Station[]> {
   return request<Station[]>('/api/stations')
 }
 
-export function getFeed(page = 0, size = 20): Promise<FeedResponse> {
-  return request<FeedResponse>(`/api/feed?page=${page}&size=${size}`)
+export function getFeed(page = 0, size = 20, sort: FeedSort = 'latest'): Promise<FeedResponse> {
+  return request<FeedResponse>(`/api/feed?page=${page}&size=${size}&sort=${sort}`)
 }
 
 export function postsByStation(stationId: number): Promise<Post[]> {
@@ -417,6 +475,46 @@ export function uploadPost(stationId: number, caption: string, photos: File[]): 
 
 export function likePost(postId: number): Promise<LikeResponse> {
   return request<LikeResponse>(`/api/posts/${postId}/like`, { method: 'POST' })
+}
+
+export function unlikePost(postId: number): Promise<LikeResponse> {
+  return request<LikeResponse>(`/api/posts/${postId}/like`, { method: 'DELETE' })
+}
+
+/** 編輯自己的貼文說明（限作者）。 */
+export function updateCaption(postId: number, caption: string): Promise<Post> {
+  return request<Post>(`/api/posts/${postId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ caption }),
+  })
+}
+
+/** 刪除自己的貼文（限作者，連照片物件一起刪）。 */
+export function deletePost(postId: number): Promise<void> {
+  return request<void>(`/api/posts/${postId}`, { method: 'DELETE' })
+}
+
+/** 檢舉貼文；同一人重複檢舉後端回 409，達 3 人自動隱藏。 */
+export function reportPost(postId: number, reason: string, details?: string): Promise<ReportResponse> {
+  return request<ReportResponse>(`/api/posts/${postId}/report`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reason, ...(details ? { details } : {}) }),
+  })
+}
+
+/** 管理員檢舉清單（非管理員後端回 403）。 */
+export function listAdminReports(): Promise<AdminReport[]> {
+  return request<AdminReport[]>('/api/admin/reports')
+}
+
+export function adminHidePost(postId: number): Promise<Post> {
+  return request<Post>(`/api/admin/posts/${postId}/hide`, { method: 'POST' })
+}
+
+export function adminRestorePost(postId: number): Promise<Post> {
+  return request<Post>(`/api/admin/posts/${postId}/restore`, { method: 'POST' })
 }
 
 export function ratePost(postId: number, score: number): Promise<RatingResponse> {

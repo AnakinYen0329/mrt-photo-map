@@ -350,3 +350,55 @@ describe('logout 撤銷 refresh token', () => {
     expect(getRefreshToken()).toBeNull()
   })
 })
+
+describe('階段二 API 封裝', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    clearSession()
+  })
+
+  it('getFeed 帶 sort 參數', async () => {
+    const { getFeed } = await import('./api')
+    const fetchMock = vi.fn(async (_url: string) => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ content: [], page: 0, size: 20, totalElements: 0, totalPages: 0 }),
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    await getFeed(0, 20, 'top')
+    expect(fetchMock.mock.calls[0][0]).toContain('/api/feed?page=0&size=20&sort=top')
+  })
+
+  it('慢請求超過 3 秒發出喚醒提示事件', async () => {
+    vi.useFakeTimers()
+    try {
+      const { getFeed } = await import('./api')
+      let resolveFetch: (value: unknown) => void = () => {}
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(
+          () =>
+            new Promise((resolve) => {
+              resolveFetch = resolve
+            }),
+        ),
+      )
+      const events: boolean[] = []
+      const listener = (e: Event) => events.push(Boolean((e as CustomEvent<boolean>).detail))
+      window.addEventListener('mrt:api-slow', listener)
+      const promise = getFeed()
+      await vi.advanceTimersByTimeAsync(3100)
+      expect(events).toEqual([true])
+      resolveFetch({
+        ok: true,
+        status: 200,
+        json: async () => ({ content: [], page: 0, size: 20, totalElements: 0, totalPages: 0 }),
+      })
+      await promise
+      expect(events).toEqual([true, false])
+      window.removeEventListener('mrt:api-slow', listener)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

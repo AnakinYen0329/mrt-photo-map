@@ -18,4 +18,6 @@ public interface RatingRepository extends JpaRepository<Rating, Long> {
 
     @Query("select avg(r.score) from Rating r where r.post = :post")
     Double averageScoreByPost(Post post);
+
+    void deleteByPost(Post post);
 }

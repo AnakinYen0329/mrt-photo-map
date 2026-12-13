@@ -9,13 +9,14 @@ import {
   logout,
   resendVerification,
 } from './api'
+import AdminPage from './pages/AdminPage'
 import AuthPage from './pages/AuthPage'
 import FeedPage from './pages/FeedPage'
 import MapPage from './pages/MapPage'
 import ProfilePage from './pages/ProfilePage'
 import UploadPage from './pages/UploadPage'
 
-type View = 'map' | 'feed' | 'upload' | 'profile' | 'auth'
+type View = 'map' | 'feed' | 'upload' | 'profile' | 'auth' | 'admin'
 
 const VIEW_TITLES: Record<View, string> = {
   map: '地圖',
@@ -23,6 +24,7 @@ const VIEW_TITLES: Record<View, string> = {
   upload: '上傳照片',
   profile: '個人頁',
   auth: '登入／註冊',
+  admin: '審核',
 }
 
 function NavIcon({ path }: { path: string }) {
@@ -39,6 +41,7 @@ const ICONS = {
   upload: 'M12 5v14M5 12h14',
   profile: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z',
   auth: 'M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3',
+  admin: 'M12 3l7 3v5c0 5-3.5 8-7 10-3.5-2-7-5-7-10V6z',
 }
 
 export default function App() {
@@ -54,6 +57,8 @@ export default function App() {
   const [username, setUsername] = useState<string | null>(getUsername())
   const [emailVerified, setEmailVerified] = useState<boolean | null>(getEmailVerified())
   const [resendMessage, setResendMessage] = useState('')
+  const [isAdmin, setIsAdmin] = useState(false)
+  const [serverWaking, setServerWaking] = useState(false)
 
   // token 已交給 AuthPage 後清掉網址參數，避免重新整理或分享網址時重複使用
   useEffect(() => {
@@ -69,11 +74,13 @@ export default function App() {
       .then((me) => {
         setUsername(me.username)
         setEmailVerified(me.emailVerified)
+        setIsAdmin(Boolean(me.admin))
       })
       .catch(() => {
         if (!isLoggedIn()) {
           setUsername(null)
           setEmailVerified(null)
+          setIsAdmin(false)
         }
       })
   }, [])
@@ -81,6 +88,15 @@ export default function App() {
   useEffect(() => {
     refreshMe()
   }, [refreshMe])
+
+  // 後端免費方案休眠喚醒提示：api.ts 請求超過 3 秒會發 mrt:api-slow 事件。
+  useEffect(() => {
+    function onSlow(event: Event) {
+      setServerWaking(Boolean((event as CustomEvent<boolean>).detail))
+    }
+    window.addEventListener('mrt:api-slow', onSlow)
+    return () => window.removeEventListener('mrt:api-slow', onSlow)
+  }, [])
 
   function goAuth() {
     setPendingAuthToken({ verifyToken: null, resetToken: null })
@@ -100,6 +116,7 @@ export default function App() {
     await logout()
     setUsername(null)
     setEmailVerified(null)
+    setIsAdmin(false)
     setResendMessage('')
     setView('map')
   }
@@ -120,6 +137,7 @@ export default function App() {
     { view: 'map', label: '地圖', icon: ICONS.map },
     { view: 'upload', label: '上傳照片', icon: ICONS.upload },
     { view: 'profile', label: '個人頁', icon: ICONS.profile },
+    ...(isAdmin ? [{ view: 'admin' as View, label: '審核', icon: ICONS.admin }] : []),
   ]
 
   return (
@@ -185,6 +203,11 @@ export default function App() {
             </button>
           )}
         </header>
+        {serverWaking && (
+          <div className="wake-banner" role="status">
+            <p>伺服器喚醒中…免費後端閒置後會休眠，首次開啟約需等 1 分鐘，請稍候。</p>
+          </div>
+        )}
         {isLoggedIn() && username && emailVerified === false && (
           <div className="verify-banner" role="status">
             <p>
@@ -202,6 +225,7 @@ export default function App() {
           {view === 'feed' && <FeedPage onNeedLogin={goAuth} />}
           {view === 'upload' && <UploadPage onNeedLogin={goAuth} onUploaded={() => setView('feed')} />}
           {view === 'profile' && <ProfilePage onNeedLogin={goAuth} />}
+          {view === 'admin' && isAdmin && <AdminPage />}
           {view === 'auth' && (
             <AuthPage
               onDone={handleAuthDone}

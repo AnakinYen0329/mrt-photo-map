@@ -81,6 +81,20 @@ export default function ProfilePage({ onNeedLogin }: Props) {
     )
   }
 
+  function removeMyPost(postId: number) {
+    setProfile((prev) =>
+      prev ? { ...prev, myPosts: prev.myPosts.filter((p) => p.id !== postId) } : prev,
+    )
+  }
+
+  function removeFollowedPost(postId: number) {
+    setProfile((prev) =>
+      prev
+        ? { ...prev, followedStationPosts: prev.followedStationPosts.filter((p) => p.id !== postId) }
+        : prev,
+    )
+  }
+
   function handleUnfollowed(stationName: string) {
     setProfile((prev) =>
       prev
@@ -275,7 +289,7 @@ export default function ProfilePage({ onNeedLogin }: Props) {
               <p className="empty-state">你還沒有上傳過照片，到「上傳照片」分享第一張吧。</p>
             ) : (
               profile.myPosts.map((p) => (
-                <PostCard key={p.id} post={p} onChanged={updateMyPost} onNeedLogin={onNeedLogin} />
+                <PostCard key={p.id} post={p} onChanged={updateMyPost} onNeedLogin={onNeedLogin} onDeleted={removeMyPost} />
               ))
             )}
           </section>
@@ -316,7 +330,7 @@ export default function ProfilePage({ onNeedLogin }: Props) {
               <p className="empty-state">你追蹤的車站還沒有人上傳照片。</p>
             ) : (
               profile.followedStationPosts.map((p) => (
-                <PostCard key={p.id} post={p} onChanged={updateFollowedPost} onNeedLogin={onNeedLogin} />
+                <PostCard key={p.id} post={p} onChanged={updateFollowedPost} onNeedLogin={onNeedLogin} onDeleted={removeFollowedPost} />
               ))
             )}
           </section>

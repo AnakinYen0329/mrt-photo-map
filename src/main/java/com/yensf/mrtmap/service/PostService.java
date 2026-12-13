@@ -3,16 +3,20 @@ package com.yensf.mrtmap.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yensf.mrtmap.cache.CacheService;
 import com.yensf.mrtmap.dto.Dtos.FeedResponse;
+import com.yensf.mrtmap.dto.Dtos.AdminReportResponse;
 import com.yensf.mrtmap.dto.Dtos.LikeResponse;
 import com.yensf.mrtmap.dto.Dtos.PostResponse;
 import com.yensf.mrtmap.dto.Dtos.RatingResponse;
 import com.yensf.mrtmap.dto.Dtos.RatingSummary;
+import com.yensf.mrtmap.dto.Dtos.ReportResponse;
 import com.yensf.mrtmap.model.Post;
 import com.yensf.mrtmap.model.PostLike;
+import com.yensf.mrtmap.model.PostReport;
 import com.yensf.mrtmap.model.Rating;
 import com.yensf.mrtmap.model.Station;
 import com.yensf.mrtmap.model.User;
 import com.yensf.mrtmap.repository.PostLikeRepository;
+import com.yensf.mrtmap.repository.PostReportRepository;
 import com.yensf.mrtmap.repository.PostRepository;
 import com.yensf.mrtmap.repository.RatingRepository;
 import com.yensf.mrtmap.repository.StationRepository;
@@ -22,7 +26,6 @@ import com.yensf.mrtmap.storage.PhotoStorage;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -65,10 +68,13 @@ public class PostService {
     static final long MAX_PIXELS = 60_000_000L;
     static final int MAX_CAPTION_LENGTH = 500;
     static final int MAX_FEED_SIZE = 50;
+    /** 檢舉達此人數（不同使用者）自動隱藏待管理員審核。 */
+    public static final int REPORT_AUTO_HIDE_THRESHOLD = 3;
 
     private final PostRepository postRepository;
     private final PostLikeRepository likeRepository;
     private final RatingRepository ratingRepository;
+    private final PostReportRepository reportRepository;
     private final StationRepository stationRepository;
     private final UserRepository userRepository;
     private final PhotoStorage photoStorage;
@@ -79,6 +85,7 @@ public class PostService {
     public PostService(PostRepository postRepository,
                        PostLikeRepository likeRepository,
                        RatingRepository ratingRepository,
+                       PostReportRepository reportRepository,
                        StationRepository stationRepository,
                        UserRepository userRepository,
                        PhotoStorage photoStorage,
@@ -88,6 +95,7 @@ public class PostService {
         this.postRepository = postRepository;
         this.likeRepository = likeRepository;
         this.ratingRepository = ratingRepository;
+        this.reportRepository = reportRepository;
         this.stationRepository = stationRepository;
         this.userRepository = userRepository;
         this.photoStorage = photoStorage;
@@ -126,7 +134,7 @@ public class PostService {
         }
         post = postRepository.save(post);
         cache.evictPattern("feed:");
-        return toResponse(post);
+        return toResponse(post, username);
     }
 
     /** caption 長度上限 500 字；空白視為未填。顯示端由 React 跳脫，不做 HTML 過濾。 */
@@ -341,17 +349,189 @@ public class PostService {
         }
     }
 
-    /** 按讚：冪等，同一使用者重複按讚不重複計數；按讚後清掉該貼文的統計快取。 */
+    /**
+     * 按讚 toggle（階段二）：沒按過就按讚、按過再按一次取消。
+     * 隱藏貼文視為不存在（404），避免繞過審核互動。
+     */
     @Transactional
     public LikeResponse likePost(String username, long postId) {
-        Post post = getPostOr404(postId);
-        User user = userRepository.findByUsername(username)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
-        if (!likeRepository.existsByPostAndUser(post, user)) {
+        Post post = getVisiblePostOr404(postId);
+        User user = requireUser(username);
+        var existing = likeRepository.findByPostAndUser(post, user);
+        boolean liked;
+        if (existing.isPresent()) {
+            likeRepository.delete(existing.get());
+            liked = false;
+        } else {
             likeRepository.save(new PostLike(post, user));
-            cache.invalidatePost(postId);
+            liked = true;
         }
-        return new LikeResponse(post.getId(), true, likeCount(post));
+        cache.invalidatePost(postId);
+        cache.evictPattern("feed:");
+        return new LikeResponse(post.getId(), liked, likeCount(post));
+    }
+
+    /** 取消按讚（冪等：本來沒按也回 liked=false）。 */
+    @Transactional
+    public LikeResponse unlikePost(String username, long postId) {
+        Post post = getVisiblePostOr404(postId);
+        User user = requireUser(username);
+        likeRepository.findByPostAndUser(post, user).ifPresent(likeRepository::delete);
+        cache.invalidatePost(postId);
+        cache.evictPattern("feed:");
+        return new LikeResponse(post.getId(), false, likeCount(post));
+    }
+
+    /** 編輯自己的貼文說明（限作者，別人 403；caption 空白視為清空）。 */
+    @Transactional
+    public PostResponse updateCaption(String username, long postId, String caption) {
+        Post post = getPostOr404(postId);
+        requireAuthor(username, post);
+        post.setCaption(validateCaption(caption));
+        post = postRepository.save(post);
+        cache.evictPattern("feed:");
+        return toResponse(post, username);
+    }
+
+    /**
+     * 刪除自己的貼文（限作者，別人 403）：連同評分、按讚、檢舉紀錄與
+     * 照片物件（主圖+縮圖，主要儲存與本機備援都試刪）一起移除。
+     * 物件刪除 best-effort：失敗只 log，不擋貼文刪除（避免 R2 暫時故障就刪不掉貼文），
+     * 代價是可能留孤兒物件，log 有檔名可事後清理。
+     */
+    @Transactional
+    public void deletePost(String username, long postId) {
+        Post post = getPostOr404(postId);
+        requireAuthor(username, post);
+        java.util.List<String> objectNames = new java.util.ArrayList<>();
+        post.getPhotos().forEach(photo -> {
+            objectNames.add(photo.getPhotoPath());
+            String path = photo.getPhotoPath();
+            int dot = path.lastIndexOf('.');
+            if (dot > 0) {
+                objectNames.add(path.substring(0, dot) + "-thumb" + path.substring(dot));
+            }
+        });
+        ratingRepository.deleteByPost(post);
+        likeRepository.deleteByPost(post);
+        reportRepository.deleteByPost(post);
+        postRepository.delete(post);
+        for (String objectName : objectNames) {
+            deleteObjectQuietly(objectName);
+        }
+        cache.invalidatePost(postId);
+        cache.evictPattern("feed:");
+    }
+
+    private void deleteObjectQuietly(String objectName) {
+        try {
+            photoStorage.delete(objectName);
+        } catch (Exception e) {
+            System.err.println("failed to delete photo object " + objectName + ": " + e.getMessage());
+        }
+        // 照片可能當初退回本機備援，兩邊都試刪（本機刪除冪等）。
+        if (photoStorage != localPhotoStorage) {
+            try {
+                localPhotoStorage.delete(objectName);
+            } catch (Exception e) {
+                System.err.println("failed to delete local photo " + objectName + ": " + e.getMessage());
+            }
+        }
+    }
+
+    /**
+     * 檢舉貼文：同一人同貼文只能一次（重複 409）、不能檢舉自己的（400）、
+     * 隱藏貼文視為不存在（404）。不同使用者檢舉達門檻自動隱藏待審。
+     */
+    @Transactional
+    public ReportResponse reportPost(String username, long postId, String reason, String details) {
+        Post post = getVisiblePostOr404(postId);
+        User user = requireUser(username);
+        if (post.getUser().getUsername().equals(username)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot report your own post");
+        }
+        if (reportRepository.existsByPostAndReporter(post, user)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Already reported this post");
+        }
+        String cleanDetails = details == null || details.isBlank() ? null : details.trim();
+        reportRepository.save(new PostReport(post, user, reason, cleanDetails));
+        long count = reportRepository.countByPost(post);
+        if (count >= REPORT_AUTO_HIDE_THRESHOLD && !post.isHidden()) {
+            post.setHidden(true);
+            postRepository.save(post);
+            cache.evictPattern("feed:");
+        }
+        return new ReportResponse(post.getId(), count, post.isHidden());
+    }
+
+    /** 管理員審核清單：全部檢舉最新在前（含貼文摘要與目前狀態）。 */
+    @Transactional(readOnly = true)
+    public java.util.List<AdminReportResponse> adminReports() {
+        return reportRepository.findAllByOrderByCreatedAtDescIdDesc().stream()
+                .map(r -> {
+                    Post post = r.getPost();
+                    String photoUrl = post.getPhotos().isEmpty() ? null
+                            : post.getPhotos().get(0).getThumbnailUrl() != null
+                            ? post.getPhotos().get(0).getThumbnailUrl()
+                            : post.getPhotos().get(0).getPhotoUrl();
+                    return new AdminReportResponse(r.getId(), post.getId(),
+                            post.getUser().getUsername(), post.getStation().getName(),
+                            post.getCaption(), photoUrl, r.getReporter().getUsername(),
+                            r.getReason(), r.getDetails(), r.getStatus(),
+                            reportRepository.countByPost(post), post.isHidden(), r.getCreatedAt());
+                }).toList();
+    }
+
+    /** 管理員下架貼文：隱藏並把該貼文待審檢舉標記已處理。 */
+    @Transactional
+    public PostResponse adminHidePost(long postId) {
+        Post post = getPostOr404(postId);
+        post.setHidden(true);
+        postRepository.save(post);
+        reportRepository.findByPost(post).forEach(r -> {
+            if (PostReport.STATUS_PENDING.equals(r.getStatus())) {
+                r.setStatus(PostReport.STATUS_ACTIONED);
+                reportRepository.save(r);
+            }
+        });
+        cache.evictPattern("feed:");
+        return toResponse(post, null);
+    }
+
+    /** 管理員恢復貼文：取消隱藏並駁回該貼文待審檢舉（之後再被檢舉重新計門檻）。 */
+    @Transactional
+    public PostResponse adminRestorePost(long postId) {
+        Post post = getPostOr404(postId);
+        post.setHidden(false);
+        postRepository.save(post);
+        reportRepository.findByPost(post).forEach(r -> {
+            if (PostReport.STATUS_PENDING.equals(r.getStatus())) {
+                r.setStatus(PostReport.STATUS_DISMISSED);
+                reportRepository.save(r);
+            }
+        });
+        cache.evictPattern("feed:");
+        return toResponse(post, null);
+    }
+
+    private User requireUser(String username) {
+        return userRepository.findByUsername(username)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
+    }
+
+    private void requireAuthor(String username, Post post) {
+        if (!post.getUser().getUsername().equals(username)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the author can modify this post");
+        }
+    }
+
+    /** 公開互動用：隱藏貼文一律 404，不洩漏審核狀態給一般使用者。 */
+    private Post getVisiblePostOr404(long postId) {
+        Post post = getPostOr404(postId);
+        if (post.isHidden()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Post not found: " + postId);
+        }
+        return post;
     }
 
     /**
@@ -362,7 +542,7 @@ public class PostService {
         if (score < 1 || score > 10) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Score must be between 1 and 10");
         }
-        Post post = getPostOr404(postId);
+        Post post = getVisiblePostOr404(postId);
         User user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
         Rating rating = ratingRepository.findByPostAndUser(post, user)
@@ -373,12 +553,13 @@ public class PostService {
                 .orElseGet(() -> new Rating(post, user, score));
         rating = ratingRepository.save(rating);
         cache.invalidatePost(postId);
+        cache.evictPattern("feed:");
         return RatingResponse.of(rating, averageRating(post), ratingCount(post));
     }
 
     @Transactional(readOnly = true)
     public RatingSummary ratingSummary(long postId) {
-        Post post = getPostOr404(postId);
+        Post post = getVisiblePostOr404(postId);
         return new RatingSummary(post.getId(), averageRating(post), ratingCount(post));
     }
 
@@ -422,25 +603,41 @@ public class PostService {
         return count;
     }
 
+    /**
+     * 動態牆：sort=latest（最新，預設）/ top（最高分）/ likes（最多讚），
+     * 一律排除審核隱藏貼文。viewerUsername 可為 null（未登入），
+     * 回應含該登入者的 likedByMe / myScore，所以快取 key 帶 viewer 區分。
+     */
     @Transactional(readOnly = true)
-    public Page<PostResponse> feed(int page, int size) {
+    public Page<PostResponse> feed(int page, int size, String sort, String viewerUsername) {
         if (page < 0 || size < 1) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid page or size");
         }
+        String normalizedSort = sort == null || sort.isBlank() ? "latest" : sort.trim().toLowerCase();
+        if (!java.util.Set.of("latest", "top", "likes").contains(normalizedSort)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "sort must be latest, top or likes");
+        }
         size = Math.min(size, MAX_FEED_SIZE);
-        String key = "feed:page:" + page + ":size:" + size;
+        String key = "feed:sort:" + normalizedSort + ":page:" + page + ":size:" + size
+                + ":viewer:" + (viewerUsername == null ? "anon" : viewerUsername);
         String cached = cache.get(key);
         if (cached != null) {
             try {
                 FeedResponse feed = objectMapper.readValue(cached, FeedResponse.class);
-                PageRequest pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
+                PageRequest pageable = PageRequest.of(page, size);
                 return new PageImpl<>(feed.content(), pageable, feed.totalElements());
             } catch (Exception ignored) {
                 // 快取內容壞了就當作沒命中，繼續查資料庫。
             }
         }
-        PageRequest pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
-        Page<PostResponse> result = postRepository.findAllByOrderByCreatedAtDescIdDesc(pageable).map(this::toResponse);
+        PageRequest pageable = PageRequest.of(page, size);
+        Page<Post> posts = switch (normalizedSort) {
+            case "top" -> postRepository.findVisibleOrderByAverageRatingDesc(pageable);
+            case "likes" -> postRepository.findVisibleOrderByLikeCountDesc(pageable);
+            default -> postRepository.findByHiddenFalseOrderByCreatedAtDescIdDesc(pageable);
+        };
+        Page<PostResponse> result = posts.map(post -> toResponse(post, viewerUsername));
         try {
             FeedResponse feed = new FeedResponse(result.getContent(), result.getNumber(), result.getSize(),
                     result.getTotalElements(), result.getTotalPages());
@@ -451,12 +648,12 @@ public class PostService {
     }
 
     @Transactional(readOnly = true)
-    public List<PostResponse> postsByStation(long stationId) {
+    public List<PostResponse> postsByStation(long stationId, String viewerUsername) {
         if (!stationRepository.existsById(stationId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Station not found: " + stationId);
         }
-        return postRepository.findByStationIdOrderByCreatedAtDescIdDesc(stationId)
-                .stream().map(this::toResponse).toList();
+        return postRepository.findByStationIdAndHiddenFalseOrderByCreatedAtDescIdDesc(stationId)
+                .stream().map(post -> toResponse(post, viewerUsername)).toList();
     }
 
     @Transactional(readOnly = true)
@@ -465,11 +662,23 @@ public class PostService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Post not found: " + postId));
     }
 
-    public PostResponse toResponse(Post post) {
+    public PostResponse toResponse(Post post, String viewerUsername) {
+        boolean likedByMe = false;
+        Integer myScore = null;
+        if (viewerUsername != null) {
+            var viewer = userRepository.findByUsername(viewerUsername);
+            if (viewer.isPresent()) {
+                likedByMe = likeRepository.existsByPostAndUser(post, viewer.get());
+                myScore = ratingRepository.findByPostAndUser(post, viewer.get())
+                        .map(Rating::getScore).orElse(null);
+            }
+        }
         return PostResponse.of(post,
                 likeCount(post),
                 averageRating(post),
-                ratingCount(post));
+                ratingCount(post),
+                likedByMe,
+                myScore);
     }
 
     private static String extensionOf(String filename) {

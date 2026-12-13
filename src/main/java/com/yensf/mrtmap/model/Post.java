@@ -46,6 +46,14 @@ public class Post {
     @OrderBy("sortOrder ASC")
     private List<PostPhoto> photos = new ArrayList<>();
 
+    /**
+     * 是否被審核隱藏（檢舉達門檻自動隱藏，或管理員下架）。
+     * 隱藏貼文不進公開動態牆/車站頁，作者個人頁仍看得到（標示已隱藏）。
+     * default false 為 additive schema：新增欄位時既有列自動未隱藏。
+     */
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean hidden = false;
+
     @Column(nullable = false)
     private Instant createdAt;
 
@@ -84,6 +92,18 @@ public class Post {
 
     public String getCaption() {
         return caption;
+    }
+
+    public void setCaption(String caption) {
+        this.caption = caption;
+    }
+
+    public boolean isHidden() {
+        return hidden;
+    }
+
+    public void setHidden(boolean hidden) {
+        this.hidden = hidden;
     }
 
     public List<PostPhoto> getPhotos() {

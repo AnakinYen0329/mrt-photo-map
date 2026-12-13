@@ -3,6 +3,7 @@ package com.yensf.mrtmap;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yensf.mrtmap.cache.CacheService;
 import com.yensf.mrtmap.repository.PostLikeRepository;
+import com.yensf.mrtmap.repository.PostReportRepository;
 import com.yensf.mrtmap.repository.PostRepository;
 import com.yensf.mrtmap.repository.RatingRepository;
 import com.yensf.mrtmap.repository.StationRepository;
@@ -59,6 +60,9 @@ class Step3InfrastructureTest {
     private RatingRepository ratingRepository;
 
     @Autowired
+    private PostReportRepository reportRepository;
+
+    @Autowired
     private StationRepository stationRepository;
 
     @Autowired
@@ -101,7 +105,7 @@ class Step3InfrastructureTest {
             throw new RuntimeException("MinIO down (simulated)");
         };
         Path tempDir = Files.createTempDirectory("mrt-fallback-test");
-        PostService service = new PostService(postRepository, likeRepository, ratingRepository,
+        PostService service = new PostService(postRepository, likeRepository, ratingRepository, reportRepository,
                 stationRepository, userRepository, failingPrimary,
                 new LocalPhotoStorage(tempDir.toString()), cacheService, objectMapper);
 
@@ -138,6 +142,8 @@ class Step3InfrastructureTest {
         assertTrue(text.contains("\n  postgres:\n"), "docker-compose.yml 應含 postgres 服務");
         assertTrue(text.contains("\n  redis:\n"), "docker-compose.yml 應含 redis 服務");
         assertTrue(text.contains("\n  minio:\n"), "docker-compose.yml 應含 minio 服務");
+        assertTrue(text.contains("\n  frontend:\n"), "docker-compose.yml 應含 frontend 服務（一鍵完整網站）");
+        assertTrue(text.contains("DEMO_SEED_ENABLED"), "docker-compose.yml 應設定 demo 種子開關");
         assertTrue(text.contains("postgres:16"), "docker-compose.yml 應含 postgres:16");
         assertTrue(text.contains("redis:7"), "docker-compose.yml 應含 redis:7");
         // MinIO 官方映像已從 Docker Hub 移除，改用 S3 相容的社群 fork Silo

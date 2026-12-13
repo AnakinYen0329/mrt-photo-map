@@ -94,7 +94,7 @@ public class ProfileService {
     public ProfileResponse profile(String username) {
         User user = requireUser(username);
         List<PostResponse> myPosts = postRepository.findByUserOrderByCreatedAtDescIdDesc(user)
-                .stream().map(postService::toResponse).toList();
+                .stream().map(post -> postService.toResponse(post, user.getUsername())).toList();
 
         List<StationFollow> follows = dedupeByStationName(
                 followRepository.findByUserOrderByCreatedAtDescIdDesc(user));
@@ -107,8 +107,9 @@ public class ProfileService {
                     .map(f -> f.getStation().getName()).collect(Collectors.toSet());
             List<Long> stationIds = stationRepository.findByNameIn(names).stream()
                     .map(Station::getId).toList();
-            followedPosts = postRepository.findByStationIdInOrderByCreatedAtDescIdDesc(stationIds)
-                    .stream().limit(FOLLOWED_POSTS_LIMIT).map(postService::toResponse).toList();
+            followedPosts = postRepository.findByStationIdInAndHiddenFalseOrderByCreatedAtDescIdDesc(stationIds)
+                    .stream().limit(FOLLOWED_POSTS_LIMIT)
+                    .map(post -> postService.toResponse(post, user.getUsername())).toList();
         }
         return new ProfileResponse(user.getUsername(), myPosts, followedStations, followedPosts);
     }

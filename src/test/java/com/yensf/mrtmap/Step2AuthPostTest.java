@@ -215,12 +215,14 @@ class Step2AuthPostTest {
         mockMvc.perform(post("/api/posts/" + postId + "/like")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.liked").value(true))
                 .andExpect(jsonPath("$.likeCount").value(1));
-        // 第二次按讚：冪等 no-op，讚數仍為 1。
+        // 階段二改 toggle：第二次按讚是取消，不會重複計數。
         mockMvc.perform(post("/api/posts/" + postId + "/like")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.likeCount").value(1));
+                .andExpect(jsonPath("$.liked").value(false))
+                .andExpect(jsonPath("$.likeCount").value(0));
         mockMvc.perform(post("/api/posts/" + postId + "/like"))
                 .andExpect(status().isUnauthorized());
     }

@@ -12,6 +12,8 @@ WORKDIR /app
 RUN groupadd --system app && useradd --system --gid app --home-dir /app app \
     && mkdir -p /app/uploads && chown -R app:app /app
 COPY --from=build --chown=app:app /app/target/*.jar app.jar
+# demo 種子範例照（compose 開啟 DEMO_SEED_ENABLED 時用；正式環境不開啟種子）
+COPY --chown=app:app docs/images/examples /app/demo-images
 USER app
 EXPOSE 8083
 ENTRYPOINT ["java", "-jar", "app.jar"]

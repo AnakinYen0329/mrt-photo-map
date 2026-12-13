@@ -74,6 +74,7 @@ public class AuthService {
     private final JwtService jwtService;
     private final RateLimiter rateLimiter;
     private final MailService mailService;
+    private final AdminGuard adminGuard;
     private final SecureRandom secureRandom = new SecureRandom();
 
     public AuthService(UserRepository userRepository,
@@ -83,7 +84,8 @@ public class AuthService {
                        AuthenticationManager authenticationManager,
                        JwtService jwtService,
                        RateLimiter rateLimiter,
-                       MailService mailService) {
+                       MailService mailService,
+                       AdminGuard adminGuard) {
         this.userRepository = userRepository;
         this.authTokenRepository = authTokenRepository;
         this.refreshTokenRepository = refreshTokenRepository;
@@ -92,6 +94,7 @@ public class AuthService {
         this.jwtService = jwtService;
         this.rateLimiter = rateLimiter;
         this.mailService = mailService;
+        this.adminGuard = adminGuard;
     }
 
     @Transactional
@@ -330,7 +333,7 @@ public class AuthService {
     public MeResponse me(String username) {
         User user = requireUser(username);
         return new MeResponse(user.getId(), user.getUsername(), user.getEmail(),
-                user.isEmailVerified(), user.getCreatedAt());
+                user.isEmailVerified(), user.getCreatedAt(), adminGuard.isAdmin(user.getUsername()));
     }
 
     private User requireUser(String username) {
